@@ -23,7 +23,10 @@ public class HandshakeFilter extends OncePerRequestFilter {
             throws ServletException, IOException {
 
         String path = request.getRequestURI();
-        if (path.startsWith("/images/") || path.startsWith("/uploads/") || path.startsWith("/api/pay/sepay-webhook")) {
+        if (path.startsWith("/images/") || path.startsWith("/uploads/") || path.startsWith("/api/pay/sepay-webhook")
+                || path.startsWith("/api/card-gateway/") // Card Bridge xác thực bằng HMAC riêng
+                || path.startsWith("/api/landlord/demo/img/") // Ảnh demo tổng hợp, không nhạy cảm
+                || path.equals("/error")) { // Trang lỗi nội bộ (trả đúng mã 400/404/500 thay vì 403)
             filterChain.doFilter(request, response);
             return;
         }

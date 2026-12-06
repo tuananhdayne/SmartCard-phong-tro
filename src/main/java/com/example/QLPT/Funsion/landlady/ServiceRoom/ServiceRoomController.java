@@ -27,6 +27,13 @@ public class ServiceRoomController {
         return ResponseEntity.ok("Đã thêm dịch vụ gốc vào hệ thống!");
     }
 
+    /** Trạng thái hóa đơn của MỌI phòng đang thuê của chủ trọ trong 1 lần gọi (thay cho gọi /room/{id} từng phòng). */
+    @GetMapping("/billing-status")
+    public ResponseEntity<List<ServiceRoomDTO.RoomBillingSummary>> getBillingStatus() {
+        String email = org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication().getName();
+        return ResponseEntity.ok(serviceRoomService.getBillingStatusForLandlord(email));
+    }
+
     @GetMapping("/room/{roomId}")
     public ResponseEntity<ServiceRoomDTO.RoomBillingSummary> getRoomBillingSummary(@PathVariable Long roomId) {
         return ResponseEntity.ok(serviceRoomService.getRoomBillingSummary(roomId));

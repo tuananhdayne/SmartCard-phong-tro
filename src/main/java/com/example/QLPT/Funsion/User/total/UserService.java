@@ -86,7 +86,7 @@ public class UserService {
 
         return invoices.stream().map(invoice -> {
                     // ĐÃ SỬA: Sử dụng trực tiếp hàm findByRoomIdAndBillingCycle thay vì findAll().stream()
-                    Optional<UtilityReading> readingOpt = utilityReadingRepository.findByRoomIdAndBillingCycle(roomId, invoice.getBillingCycle());
+                    Optional<UtilityReading> readingOpt = utilityReadingRepository.findFirstByRoomIdAndBillingCycleOrderByIdDesc(roomId, invoice.getBillingCycle());
 
                     Integer oldE = 0, newE = 0, usageE = 0;
                     Integer oldW = 0, newW = 0, usageW = 0;

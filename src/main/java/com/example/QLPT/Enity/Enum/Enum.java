@@ -12,4 +12,9 @@ public class Enum {
     public enum NotificationType { SYSTEM, INVOICE, INCIDENT, CONTRACT }
     public enum HistoryAction { CREATED, UPDATED, RENEWED, TERMINATED }
     public enum ReferenceType { PROPERTY, ROOM, ROOM_BASE_PRICE, ROOM_SERVICE_PRICE }
+
+    // ===== SMART CARD (Java Card) =====
+    public enum CardStatus { ACTIVE, LOCKED, REVOKED }
+    public enum CardAccessAction { DOOR_IN, DOOR_OUT, GATE_OPEN, LOCKER_OPEN, ITEM_BORROW, ITEM_RETURN }
+    public enum CardTransactionType { CREDIT, DEBIT }
 }

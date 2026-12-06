@@ -6,6 +6,7 @@ import com.example.QLPT.Repository.UserRepository;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
 
@@ -18,6 +19,13 @@ public class RegisterService {
     @Autowired
     private PasswordEncoder passwordEncoder;
 
+    @Autowired
+    private com.example.QLPT.Repository.TenantProfileRepository tenantProfileRepository;
+
+    @Autowired
+    private com.example.QLPT.Config.Media.MediaStorageService storage;
+
+    @Transactional
     public String registerUser(RegisterDTO registerDTO) {
         // 1. Kiểm tra email đã tồn tại trong Database chưa
         if (userRepository.findByEmail(registerDTO.getEmail()).isPresent()) {
@@ -43,7 +51,18 @@ public class RegisterService {
         newUser.setCreatedAt(LocalDateTime.now());
         newUser.setUpdatedAt(LocalDateTime.now());
 
+        // Kiểm tra ảnh TRƯỚC khi lưu (ảnh hỏng => không tạo tài khoản dở dang)
+        java.awt.image.BufferedImage portrait = storage.readBase64(registerDTO.getPhotoBase64());
+
         // 5. Lưu vào Database
+        userRepository.save(newUser);
+
+        // 6. Thông tin thẻ thông minh cần: ngày sinh + ảnh chân dung (dùng khi cấp thẻ, tự ghi lên chip)
+        tenantProfileRepository.save(com.example.QLPT.Enity.TenantProfile.builder()
+                .user(newUser).dateOfBirth(registerDTO.getDateOfBirth())
+                .hometown(registerDTO.getHometown().trim())
+                .createdAt(LocalDateTime.now()).updatedAt(LocalDateTime.now()).build());
+        newUser.setAvatarUrl(storage.saveUserPortrait(newUser.getId(), portrait));
         userRepository.save(newUser);
 
         return "Đăng ký tài khoản thành công!";

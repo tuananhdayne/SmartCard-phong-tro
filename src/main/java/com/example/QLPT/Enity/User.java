@@ -6,13 +6,21 @@ import lombok.*;
 import java.time.LocalDateTime;
 
 @Entity
+@EntityListeners(com.example.QLPT.security_ATBM.ChuKySo.KyDuLieuListener.class) // lưu => ký, đọc => kiểm chữ ký số
 @Table(name = "users")
 @Getter @Setter @NoArgsConstructor @AllArgsConstructor @Builder
-public class User {
+public class User implements com.example.QLPT.security_ATBM.ChuKySo.CoChuKy {
+    // ===== CHỮ KÝ SỐ RSA-2048 (chống sửa thẳng trong DB) =====
+    @Column(name = "chu_ky", columnDefinition = "TEXT")
+    private String chuKy;
+    @Transient
+    private boolean biSua; // đọc lên sai chữ ký
+
     @Id @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @Column(unique = true, nullable = false)
+    @Convert(converter = com.example.QLPT.security_ATBM.AES_256_Data.AES_256_Email.class) // AES-256 cố định (vẫn tìm được)
+    @Column(unique = true, nullable = false, columnDefinition = "TEXT")
     private String email;
     @Column(nullable = false)
     private String password;
@@ -36,4 +44,10 @@ public class User {
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
     private LocalDateTime deletedAt;
+
+    /** Các trường được ký số. */
+    @Override
+    public String noiDungKy() {
+        return com.example.QLPT.security_ATBM.ChuKySo.KyDuLieu.noi(email, password, fullName, phoneNumber, identityNumber, role, status, deletedAt);
+    }
 }

@@ -26,19 +26,77 @@ public class Manage_User_Service {
     private final ContractRepository contractRepository;
     private final InvoiceRepository invoiceRepository;
     private final PasswordEncoder passwordEncoder; // Thêm PasswordEncoder
+    private final com.example.QLPT.Repository.TenantProfileRepository tenantProfileRepository;
+    private final com.example.QLPT.Config.Media.MediaStorageService storage;
+    private final com.example.QLPT.Security.KiemQuyenSoHuu soHuu; // mỗi chủ trọ chỉ thấy / sửa phần của mình
+    private final com.example.QLPT.TheThongMinh.ChuTro.SmartCardService smartCardService;
 
+    /**
+     * TỐI ƯU (tránh N+1): trước đây mỗi người 1 query hợp đồng + mỗi hợp đồng 1 query hóa đơn
+     * (700 người ~ 1.400 câu SQL, ~1,1 giây). Giờ cố định 3 câu: users + hợp đồng ACTIVE (join fetch phòng, khu)
+     * + hóa đơn tháng này của các hợp đồng đó.
+     */
+    @Transactional(readOnly = true)
     public List<Manage_User_DTO> getAllUsers() {
-        return userRepository.findAll().stream()
-                .map(this::mapToDTO)
+        User me = soHuu.nguoiDangNhap();
+        // Chỉ tài khoản khách thuê (không lộ tài khoản chủ trọ / admin khác)
+        List<User> users = userRepository.findAll().stream()
+                .filter(u -> u.getRole() == Enum.Role.TENANT).collect(Collectors.toList());
+
+        java.util.Map<Long, com.example.QLPT.Enity.TenantProfile> hoSoByUser = new java.util.HashMap<>();
+        for (com.example.QLPT.Enity.TenantProfile p : tenantProfileRepository.findAll()) {
+            if (p.getUser() != null) hoSoByUser.put(p.getUser().getId(), p);
+        }
+
+        java.util.Map<Long, List<Contract>> contractsByTenant = contractRepository
+                .findAllByStatusFetchRoom(Enum.ContractStatus.ACTIVE).stream()
+                .filter(c -> com.example.QLPT.Security.KiemQuyenSoHuu.laChuCua(c.getRoom(), me)) // chỉ phòng của mình
+                .collect(Collectors.groupingBy(c -> c.getTenant().getId()));
+
+        String currentMonthYear = String.format("%02d-%d", LocalDateTime.now().getMonthValue(), LocalDateTime.now().getYear());
+        List<Long> contractIds = contractsByTenant.values().stream().flatMap(List::stream).map(Contract::getId).collect(Collectors.toList());
+        java.util.Map<Long, Invoice> invoiceByContract = new java.util.HashMap<>();
+        if (!contractIds.isEmpty()) {
+            for (Invoice inv : invoiceRepository.findByContractIdsAndBillingCycle(contractIds, currentMonthYear)) {
+                invoiceByContract.putIfAbsent(inv.getContract().getId(), inv);
+            }
+        }
+
+        return users.stream()
+                .map(u -> {
+                    Manage_User_DTO d = mapToDTO(u, contractsByTenant.getOrDefault(u.getId(), List.of()), invoiceByContract);
+                    var hs = hoSoByUser.get(u.getId());
+                    if (hs != null) {
+                        d.setDateOfBirth(hs.getDateOfBirth());
+                        d.setHometown(hs.getHometown());
+                    }
+                    return d;
+                })
                 .collect(Collectors.toList());
     }
 
-    public Manage_User_DTO getUserById(Long id) {
-        User user = userRepository.findById(id)
-                .orElseThrow(() -> new RuntimeException("Không tìm thấy người dùng với ID: " + id));
-        return mapToDTO(user);
+    private Manage_User_DTO mapToDTO(User user, List<Contract> activeContracts, java.util.Map<Long, Invoice> invoiceByContract) {
+        List<Manage_User_DTO.RentedRoomInfo> rentedRoomsInfo = activeContracts.stream()
+                .map(contract -> {
+                    Invoice inv = invoiceByContract.get(contract.getId());
+                    boolean isPaid = inv != null && inv.getStatus() == Enum.InvoiceStatus.PAID;
+                    return Manage_User_DTO.RentedRoomInfo.builder()
+                            .roomId(contract.getRoom().getId())
+                            .propertyName(contract.getRoom().getProperty() != null ? contract.getRoom().getProperty().getName() : "Không xác định")
+                            .roomNumber(contract.getRoom().getRoomNumber())
+                            .price(contract.getRoom().getBasePrice())
+                            .isPaidThisMonth(isPaid)
+                            .build();
+                })
+                .collect(Collectors.toList());
+        return buildDTO(user, rentedRoomsInfo);
     }
 
+    public Manage_User_DTO getUserById(Long id) {
+        return mapToDTO(khachCuaToi(id));
+    }
+
+    @Transactional
     public Manage_User_DTO createUser(Manage_User_DTO dto) {
         if (dto.getEmail() == null || dto.getEmail().isBlank()) {
             throw new IllegalArgumentException("Email is required");
@@ -52,31 +110,60 @@ public class Manage_User_Service {
         user.setPassword(passwordEncoder.encode("123456"));
         user.setCreatedAt(LocalDateTime.now());
 
-        if (user.getRole() == null) user.setRole(Enum.Role.TENANT);
+        user.setRole(Enum.Role.TENANT);
         if (user.getStatus() == null) user.setStatus(Enum.UserStatus.ACTIVE);
 
+        // Thẻ thông minh cần: ngày sinh + ảnh chân dung => bắt buộc ngay khi tạo
+        if (dto.getDateOfBirth() == null) throw new IllegalArgumentException("Ngày sinh không được để trống");
+        if (dto.getHometown() == null || dto.getHometown().isBlank()) throw new IllegalArgumentException("Quê quán không được để trống");
+        java.awt.image.BufferedImage portrait = storage.readBase64(dto.getPhotoBase64());
         User savedUser = userRepository.save(user);
+        saveCardProfile(savedUser, dto.getDateOfBirth(), dto.getHometown(), portrait);
         return mapToDTO(savedUser);
     }
 
+    @Transactional
     public Manage_User_DTO updateUser(Long id, Manage_User_DTO dto) {
-        User existingUser = userRepository.findById(id)
-                .orElseThrow(() -> new RuntimeException("Không tìm thấy người dùng để cập nhật!"));
+        User existingUser = khachCuaToi(id);
 
         existingUser.setFullName(dto.getFullName());
         existingUser.setPhoneNumber(dto.getPhoneNumber());
         existingUser.setIdentityNumber(dto.getIdentityCard());
         existingUser.setUpdatedAt(LocalDateTime.now());
 
-        if (dto.getRole() != null) {
-            existingUser.setRole(Enum.Role.valueOf(dto.getRole()));
-        }
+        // Vai trò KHÔNG đổi ở đây (chặn nâng khách thành chủ trọ / admin)
         if (dto.getStatus() != null) {
             existingUser.setStatus(Enum.UserStatus.valueOf(dto.getStatus()));
         }
 
+        // Ảnh mới (nếu có) kiểm tra trước khi lưu bất cứ thứ gì
+        java.awt.image.BufferedImage portrait = dto.getPhotoBase64() == null || dto.getPhotoBase64().isBlank()
+                ? null : storage.readBase64(dto.getPhotoBase64());
         User updatedUser = userRepository.save(existingUser);
-        return mapToDTO(updatedUser);
+        saveCardProfile(updatedUser, dto.getDateOfBirth(), dto.getHometown(), portrait);
+
+        // Hồ sơ đổi => ghi lại xuống thẻ đang dùng của người này (họ tên, ngày sinh, ảnh)
+        var sync = smartCardService.syncTenant(updatedUser.getId(), portrait != null);
+        Manage_User_DTO out = mapToDTO(updatedUser);
+        if (sync.getSynced() + sync.getPending() > 0) out.setCardSyncMessage(sync.getMessage());
+        return out;
+    }
+
+    /** Ngày sinh vào TenantProfile, ảnh chân dung vào storage/users/{id}/portrait.jpg (nguồn ghi lên thẻ). */
+    private void saveCardProfile(User user, java.time.LocalDate dob, String hometown, java.awt.image.BufferedImage portrait) {
+        boolean coQue = hometown != null && !hometown.isBlank();
+        if (dob != null || coQue) {
+            com.example.QLPT.Enity.TenantProfile p = tenantProfileRepository.findByUserId(user.getId())
+                    .orElseGet(() -> com.example.QLPT.Enity.TenantProfile.builder().user(user).createdAt(LocalDateTime.now()).build());
+            if (dob != null) p.setDateOfBirth(dob);
+            if (coQue) p.setHometown(hometown.trim());
+            p.setUpdatedAt(LocalDateTime.now());
+            tenantProfileRepository.save(p);
+        }
+        if (portrait != null) {
+            user.setAvatarUrl(storage.saveUserPortrait(user.getId(), portrait));
+            userRepository.save(user);
+        }
     }
 
     // ==========================================================
@@ -85,7 +172,11 @@ public class Manage_User_Service {
     @Transactional(readOnly = true)
     public List<Manage_User_DTO.TenantHistory> getUserHistory(Long userId) {
         // Lấy tất cả hợp đồng của khách này (Bao gồm cả đang thuê và đã trả phòng)
-        List<Contract> allContracts = contractRepository.findByTenantId(userId);
+        User me = soHuu.nguoiDangNhap();
+        khachCuaToi(userId);
+        List<Contract> allContracts = contractRepository.findByTenantId(userId).stream()
+                .filter(c -> com.example.QLPT.Security.KiemQuyenSoHuu.laChuCua(c.getRoom(), me))
+                .collect(Collectors.toList());
 
         return allContracts.stream().map(contract -> {
                     // Lấy tất cả hóa đơn của hợp đồng này
@@ -122,8 +213,27 @@ public class Manage_User_Service {
                 .collect(Collectors.toList());
     }
 
+    /**
+     * Khách mà chủ trọ đang đăng nhập được xem / sửa: phải là tài khoản KHÁCH THUÊ, và
+     * đã / đang thuê phòng của mình, hoặc đang tự do (chưa thuê ở đâu). Khách đang thuê ở chủ trọ khác => không.
+     * So theo id tài khoản – 2 người trùng tên / SĐT / CCCD vẫn là 2 người độc lập.
+     */
+    private User khachCuaToi(Long id) {
+        User u = userRepository.findById(id).orElseThrow(() -> new RuntimeException("Không tìm thấy người dùng với ID: " + id));
+        if (u.getRole() != Enum.Role.TENANT) throw new RuntimeException("Chỉ quản lý được tài khoản khách thuê!");
+        User me = soHuu.nguoiDangNhap();
+        List<Contract> all = contractRepository.findByTenantId(id);
+        boolean cuaToi = all.stream().anyMatch(c -> com.example.QLPT.Security.KiemQuyenSoHuu.laChuCua(c.getRoom(), me));
+        boolean dangThueNoiKhac = all.stream().anyMatch(c -> c.getStatus() == Enum.ContractStatus.ACTIVE);
+        if (!cuaToi && dangThueNoiKhac) throw new RuntimeException("Khách này đang thuê ở khu trọ khác – bạn không có quyền!");
+        return u;
+    }
+
     private Manage_User_DTO mapToDTO(User user) {
-        List<Contract> activeContracts = contractRepository.findByTenantIdAndStatus(user.getId(), Enum.ContractStatus.ACTIVE);
+        User me = soHuu.nguoiDangNhap();
+        List<Contract> activeContracts = contractRepository.findByTenantIdAndStatus(user.getId(), Enum.ContractStatus.ACTIVE).stream()
+                .filter(c -> com.example.QLPT.Security.KiemQuyenSoHuu.laChuCua(c.getRoom(), me))
+                .collect(Collectors.toList());
 
         List<Manage_User_DTO.RentedRoomInfo> rentedRoomsInfo = activeContracts.stream()
                 .map(contract -> {
@@ -145,6 +255,15 @@ public class Manage_User_Service {
                 })
                 .collect(Collectors.toList());
 
+        Manage_User_DTO d = buildDTO(user, rentedRoomsInfo);
+        tenantProfileRepository.findByUserId(user.getId()).ifPresent(p -> {
+            d.setDateOfBirth(p.getDateOfBirth());
+            d.setHometown(p.getHometown());
+        });
+        return d;
+    }
+
+    private Manage_User_DTO buildDTO(User user, List<Manage_User_DTO.RentedRoomInfo> rentedRoomsInfo) {
         return Manage_User_DTO.builder()
                 .id(user.getId())
                 .fullName(user.getFullName())
@@ -154,6 +273,7 @@ public class Manage_User_Service {
                 .role(user.getRole() != null ? user.getRole().name() : null)
                 .status(user.getStatus() != null ? user.getStatus().name() : null)
                 .rentedRooms(rentedRoomsInfo)
+                .hasPhoto(user.getId() != null && storage.hasUserPortrait(user.getId()))
                 .build();
     }
 

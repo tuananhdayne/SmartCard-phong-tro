@@ -18,6 +18,11 @@ public class CustomUserDetailsService implements UserDetailsService {
     public UserDetails loadUserByUsername(String email) throws UsernameNotFoundException {
         User user = userRepository.findByEmail(email)
                 .orElseThrow(() -> new UsernameNotFoundException("Không tìm thấy User có email: " + email));
+        // Chữ ký số của tài khoản sai = bị sửa thẳng trong DB (đổi mật khẩu băm / vai trò…) => không cho đăng nhập
+        if (user.isBiSua()) {
+            throw new org.springframework.security.authentication.LockedException(
+                    "Tài khoản bị sửa trái phép trong cơ sở dữ liệu (sai chữ ký số) – đã khóa");
+        }
         return new CustomUserDetails(user);
     }
 }

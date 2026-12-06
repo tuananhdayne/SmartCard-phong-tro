@@ -34,6 +34,7 @@ public class LandlordPropertyService {
     private UserRepository userRepository;
 
     @Autowired private InvoiceRepository invoiceRepository;
+    @Autowired private com.example.QLPT.Security.KiemQuyenSoHuu soHuu; // phòng phải thuộc khu trọ của mình
 
     // =========================================================
     // 1. LẤY DỮ LIỆU HIỂN THỊ (GIỮ NGUYÊN CODE CŨ CỦA BẠN)
@@ -44,17 +45,28 @@ public class LandlordPropertyService {
                 .orElseThrow(() -> new RuntimeException("Không xác định được danh tính chủ trọ!"));
 
         List<Property> properties = propertyRepository.findByLandlordIdAndDeletedAtIsNull(landlord.getId());
+        if (properties.isEmpty()) return List.of();
+
+        // TỐI ƯU (tránh N+1): trước đây mỗi khu 1 query phòng + mỗi phòng đang thuê 1 query hợp đồng
+        // (1000 phòng ~ 700+ câu SQL). Giờ chỉ 2 câu: tất cả phòng + tất cả hợp đồng ACTIVE (join fetch người thuê).
+        List<Long> propertyIds = properties.stream().map(Property::getId).collect(Collectors.toList());
+        java.util.Map<Long, List<Room>> roomsByProperty = roomRepository.findByPropertyIds(propertyIds).stream()
+                .collect(Collectors.groupingBy(r -> r.getProperty().getId(), java.util.LinkedHashMap::new, Collectors.toList()));
+        java.util.Map<Long, Contract> activeByRoom = new java.util.HashMap<>();
+        for (Contract c : contractRepository.findByPropertyIdsAndStatus(propertyIds, Enum.ContractStatus.ACTIVE)) {
+            activeByRoom.putIfAbsent(c.getRoom().getId(), c);
+        }
 
         return properties.stream().map(property -> {
-            List<Room> rooms = roomRepository.findByPropertyId(property.getId());
+            List<Room> rooms = roomsByProperty.getOrDefault(property.getId(), List.of());
 
             List<LandlordRoomDTO> roomDTOs = rooms.stream().map(room -> {
                 LandlordTenantDTO tenantDTO = null;
 
                 if (room.getStatus() == Enum.RoomStatus.RENTED) {
-                    Optional<Contract> activeContract = contractRepository.findByRoomIdAndStatus(room.getId(), Enum.ContractStatus.ACTIVE);
-                    if (activeContract.isPresent()) {
-                        User tenant = activeContract.get().getTenant();
+                    Contract activeContract = activeByRoom.get(room.getId());
+                    if (activeContract != null) {
+                        User tenant = activeContract.getTenant();
                         tenantDTO = LandlordTenantDTO.builder()
                                 .id(tenant.getId())
                                 .fullName(tenant.getFullName())
@@ -88,8 +100,7 @@ public class LandlordPropertyService {
     // Sửa thông tin phòng
     @Transactional
     public LandlordRoomDTO updateRoom(Long roomId, RoomRequestDTO request) {
-        Room room = roomRepository.findById(roomId)
-                .orElseThrow(() -> new RuntimeException("Không tìm thấy phòng!"));
+        Room room = soHuu.phongCuaToi(roomId);
 
         room.setRoomNumber(request.getRoomNumber());
         room.setBasePrice(request.getBasePrice());
@@ -108,8 +119,7 @@ public class LandlordPropertyService {
     // Xóa phòng
     @Transactional
     public void deleteRoom(Long roomId) {
-        Room room = roomRepository.findById(roomId)
-                .orElseThrow(() -> new RuntimeException("Không tìm thấy phòng!"));
+        Room room = soHuu.phongCuaToi(roomId);
 
         if (room.getStatus() == Enum.RoomStatus.RENTED) {
             throw new RuntimeException("Phòng đang có người thuê, không thể xóa! Hãy cho khách trả phòng trước.");
@@ -120,8 +130,7 @@ public class LandlordPropertyService {
     // Thêm người thuê vào phòng trống (Tạo hợp đồng)
     @Transactional
     public void assignTenantToRoom(Long roomId, AssignTenantRequestDTO request) {
-        Room room = roomRepository.findById(roomId)
-                .orElseThrow(() -> new RuntimeException("Không tìm thấy phòng!"));
+        Room room = soHuu.phongCuaToi(roomId);
 
         if (room.getStatus() != Enum.RoomStatus.AVAILABLE) {
             throw new IllegalArgumentException("Phòng hiện không trống!");
@@ -152,8 +161,7 @@ public class LandlordPropertyService {
     // Xóa/Đuổi người thuê khỏi phòng (Trả phòng)
     @Transactional
     public void removeTenantFromRoom(Long roomId) {
-        Room room = roomRepository.findById(roomId)
-                .orElseThrow(() -> new RuntimeException("Không tìm thấy phòng!"));
+        Room room = soHuu.phongCuaToi(roomId);
 
         if (room.getStatus() != Enum.RoomStatus.RENTED) {
             throw new RuntimeException("Phòng đang trống, không có người để xóa!");

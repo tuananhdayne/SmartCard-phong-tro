@@ -37,6 +37,7 @@ public class ServiceRoomService {
     private final InvoiceRepository invoiceRepository;
     private final UtilityReadingRepository utilityReadingRepository;
     private final FcmNotificationService fcmNotificationService;
+    private final com.example.QLPT.Security.KiemQuyenSoHuu soHuu; // phòng / dịch vụ / hóa đơn phải của mình
 
     @PostConstruct
     public void initDefaultServices() {
@@ -96,9 +97,8 @@ public class ServiceRoomService {
 
     @Transactional(readOnly = false)
     public ServiceRoomDTO.RoomBillingSummary getRoomBillingSummary(Long roomId) {
+        Room room = soHuu.phongCuaToi(roomId);
         ensureDefaultServicesAssigned(roomId);
-
-        Room room = roomRepository.findById(roomId).orElseThrow(() -> new RuntimeException("Không tìm thấy phòng!"));
 
         // Lấy danh sách dịch vụ của phòng
         List<ServiceRoomDTO.RoomServiceResponse> services = roomServiceRepository.findByRoomId(roomId).stream()
@@ -130,9 +130,8 @@ public class ServiceRoomService {
             tenantName = contract.getTenant().getFullName();
             tenantPhone = contract.getTenant().getPhoneNumber();
 
-            Optional<Invoice> unpaidInvoice = invoiceRepository.findAll().stream()
-                    .filter(i -> i.getContract().getId().equals(contract.getId()) && i.getStatus() == Enum.InvoiceStatus.UNPAID)
-                    .findFirst();
+            // TỐI ƯU: trước đây invoiceRepository.findAll() (tải TẤT CẢ hóa đơn) rồi lọc trong RAM
+            Optional<Invoice> unpaidInvoice = invoiceRepository.findFirstByContractIdAndStatusOrderByIdAsc(contract.getId(), Enum.InvoiceStatus.UNPAID);
 
             if (unpaidInvoice.isPresent()) {
                 activeBillingCycle = unpaidInvoice.get().getBillingCycle();
@@ -166,9 +165,7 @@ public class ServiceRoomService {
         Integer wUsage = null; BigDecimal wTotal = null;
 
         final String searchCycle = activeBillingCycle;
-        Optional<UtilityReading> currentReading = utilityReadingRepository.findAll().stream()
-                .filter(r -> r.getRoom().getId().equals(roomId) && r.getBillingCycle().equals(searchCycle))
-                .findFirst();
+        Optional<UtilityReading> currentReading = utilityReadingRepository.findFirstByRoomIdAndBillingCycleOrderByIdDesc(roomId, searchCycle);
 
         if (currentReading.isPresent()) {
             UtilityReading r = currentReading.get();
@@ -192,10 +189,7 @@ public class ServiceRoomService {
         Integer lastElec = 0;
         Integer lastWater = 0;
 
-        Optional<UtilityReading> lastReading = utilityReadingRepository.findAll().stream()
-                .filter(r -> r.getRoom().getId().equals(roomId))
-                .sorted((r1, r2) -> r2.getCreatedAt().compareTo(r1.getCreatedAt()))
-                .findFirst();
+        Optional<UtilityReading> lastReading = utilityReadingRepository.findFirstByRoomIdOrderByCreatedAtDesc(roomId);
 
         if (lastReading.isPresent()) {
             lastElec = lastReading.get().getNewElectricity();
@@ -221,8 +215,81 @@ public class ServiceRoomService {
                 .build();
     }
 
+    /**
+     * TRẠNG THÁI HÓA ĐƠN CỦA TẤT CẢ PHÒNG ĐANG THUÊ (màn danh sách Dịch vụ phòng) – 1 request thay vì 1 request/phòng.
+     * Cùng cách tính với getRoomBillingSummary (tổng tiền + đã đóng chưa) nhưng chỉ ~6 câu SQL cho mọi phòng
+     * và KHÔNG ghi gì xuống DB. Trước đây app gọi /room/{id} lần lượt cho ~700 phòng (~4 phút).
+     */
+    @Transactional(readOnly = true)
+    public List<ServiceRoomDTO.RoomBillingSummary> getBillingStatusForLandlord(String landlordEmail) {
+        List<Room> rooms = roomRepository.findByLandlordEmail(landlordEmail);
+        if (rooms.isEmpty()) return List.of();
+        List<Long> roomIds = rooms.stream().map(Room::getId).collect(Collectors.toList());
+        List<Long> propertyIds = rooms.stream().map(r -> r.getProperty().getId()).distinct().collect(Collectors.toList());
+
+        java.util.Map<Long, Contract> contractByRoom = new java.util.HashMap<>();
+        for (Contract c : contractRepository.findByPropertyIdsAndStatus(propertyIds, Enum.ContractStatus.ACTIVE)) {
+            contractByRoom.putIfAbsent(c.getRoom().getId(), c);
+        }
+        List<Long> contractIds = contractByRoom.values().stream().map(Contract::getId).collect(Collectors.toList());
+        String cycle = String.format("%02d-%d", LocalDateTime.now().getMonthValue(), LocalDateTime.now().getYear());
+
+        java.util.Map<Long, Invoice> unpaidByContract = new java.util.HashMap<>();
+        java.util.Map<Long, Invoice> currentByContract = new java.util.HashMap<>();
+        if (!contractIds.isEmpty()) {
+            invoiceRepository.findByContractIdsAndStatus(contractIds, Enum.InvoiceStatus.UNPAID).stream()
+                    .sorted(java.util.Comparator.comparing(Invoice::getId))
+                    .forEach(i -> unpaidByContract.putIfAbsent(i.getContract().getId(), i));
+            invoiceRepository.findByContractIdsAndBillingCycle(contractIds, cycle)
+                    .forEach(i -> currentByContract.putIfAbsent(i.getContract().getId(), i));
+        }
+
+        // Giá dịch vụ cố định (trừ điện/nước) của từng phòng; dịch vụ chưa gán thì dùng giá mặc định
+        List<Service> catalog = serviceRepository.findAll();
+        java.util.Map<Long, java.util.Map<Long, RoomService>> rsByRoom = roomServiceRepository.findByRoomIds(roomIds).stream()
+                .collect(Collectors.groupingBy(rs -> rs.getRoom().getId(),
+                        Collectors.toMap(rs -> rs.getService().getId(), rs -> rs, (a, b) -> a)));
+
+        List<ServiceRoomDTO.RoomBillingSummary> result = new java.util.ArrayList<>();
+        for (Room room : rooms) {
+            Contract contract = contractByRoom.get(room.getId());
+            if (contract == null) continue; // Phòng trống: app không cần trạng thái hóa đơn
+            BigDecimal total;
+            boolean paid = false;
+            String billingCycle = cycle;
+            Invoice unpaid = unpaidByContract.get(contract.getId());
+            Invoice current = currentByContract.get(contract.getId());
+            if (unpaid != null) {
+                total = unpaid.getTotalAmount();
+                billingCycle = unpaid.getBillingCycle();
+            } else if (current != null) {
+                total = current.getTotalAmount();
+                paid = current.getStatus() == Enum.InvoiceStatus.PAID;
+            } else {
+                total = room.getBasePrice() != null ? room.getBasePrice() : BigDecimal.ZERO;
+                java.util.Map<Long, RoomService> assigned = rsByRoom.getOrDefault(room.getId(), java.util.Map.of());
+                for (Service sv : catalog) {
+                    String name = sv.getName() == null ? "" : sv.getName().toLowerCase();
+                    if (name.contains("điện") || name.contains("nước")) continue;
+                    RoomService rs = assigned.get(sv.getId());
+                    BigDecimal price = (rs != null && rs.getCustomPrice() != null) ? rs.getCustomPrice() : sv.getDefaultPrice();
+                    if (price != null) total = total.add(price);
+                }
+            }
+            result.add(ServiceRoomDTO.RoomBillingSummary.builder()
+                    .roomId(room.getId())
+                    .roomNumber(room.getRoomNumber())
+                    .isPaidThisMonth(paid)
+                    .billingCycle(billingCycle)
+                    .totalAmount(total == null ? BigDecimal.ZERO : total)
+                    .build());
+        }
+        return result;
+    }
+
     @Transactional
     public void assignServiceToRoom(Long roomId, ServiceRoomDTO.AssignRequest request) {
+        soHuu.phongCuaToi(roomId);
         if (roomServiceRepository.existsByRoomIdAndServiceId(roomId, request.getServiceId())) {
             throw new RuntimeException("Phòng này đã được đăng ký dịch vụ này rồi!");
         }
@@ -235,7 +302,7 @@ public class ServiceRoomService {
 
     @Transactional
     public void updateCustomPrice(Long roomServiceId, BigDecimal newCustomPrice) {
-        RoomService rs = roomServiceRepository.findById(roomServiceId).orElseThrow(() -> new RuntimeException("Không tìm thấy bản ghi!"));
+        RoomService rs = soHuu.dichVuPhongCuaToi(roomServiceId);
         rs.setCustomPrice(newCustomPrice);
         roomServiceRepository.save(rs);
 
@@ -251,16 +318,15 @@ public class ServiceRoomService {
 
     @Transactional
     public void removeServiceFromRoom(Long roomServiceId) {
-        if (!roomServiceRepository.existsById(roomServiceId)) throw new RuntimeException("Dịch vụ không tồn tại trong phòng!");
+        soHuu.dichVuPhongCuaToi(roomServiceId);
         roomServiceRepository.deleteById(roomServiceId);
     }
 
     @Transactional
     public ServiceRoomDTO.UtilityReadingResponse recordUtility(Long roomId, ServiceRoomDTO.RecordUtilityRequest request, MultipartFile meterImage) {
-        Room room = roomRepository.findById(roomId).orElseThrow(() -> new RuntimeException("Lỗi: Không tìm thấy phòng!"));
+        Room room = soHuu.phongCuaToi(roomId);
 
-        boolean isAlreadyBilled = utilityReadingRepository.findAll().stream()
-                .anyMatch(r -> r.getRoom().getId().equals(roomId) && r.getBillingCycle().equalsIgnoreCase(request.getBillingCycle()));
+        boolean isAlreadyBilled = utilityReadingRepository.existsByRoomIdAndBillingCycleIgnoreCase(roomId, request.getBillingCycle());
 
         if (isAlreadyBilled) {
             throw new RuntimeException("Kỳ hóa đơn [" + request.getBillingCycle() + "] của phòng này ĐÃ ĐƯỢC CHỐT SỐ! Vui lòng kiểm tra lại lịch sử hoặc đổi kỳ hóa đơn khác để tránh tạo bill trùng lặp.");
@@ -395,17 +461,19 @@ public class ServiceRoomService {
     }
     @Transactional(readOnly = true)
     public List<ServiceRoomDTO.InvoiceHistoryResponse> getInvoiceHistory(Long roomId) {
+        soHuu.phongCuaToi(roomId);
         Optional<Contract> contract = contractRepository.findByRoomIdAndStatus(roomId, Enum.ContractStatus.ACTIVE);
         if (contract.isEmpty()) {
             return List.of();
         }
 
         List<Invoice> invoices = invoiceRepository.findByContractId(contract.get().getId());
+        // TỐI ƯU: lấy số điện nước của phòng 1 lần (trước đây mỗi hóa đơn lại findAll() toàn bảng)
+        java.util.Map<String, UtilityReading> readingByCycle = new java.util.HashMap<>();
+        for (UtilityReading ur : utilityReadingRepository.findByRoomId(roomId)) readingByCycle.putIfAbsent(ur.getBillingCycle(), ur);
 
         return invoices.stream().map(invoice -> {
-                    Optional<UtilityReading> reading = utilityReadingRepository.findAll().stream()
-                            .filter(r -> r.getRoom().getId().equals(roomId) && r.getBillingCycle().equals(invoice.getBillingCycle()))
-                            .findFirst();
+                    Optional<UtilityReading> reading = Optional.ofNullable(readingByCycle.get(invoice.getBillingCycle()));
 
                     Integer eUsage = 0;
                     Integer wUsage = 0;
@@ -437,8 +505,7 @@ public class ServiceRoomService {
 
     @Transactional
     public void confirmCashPayment(Long invoiceId) {
-        Invoice invoice = invoiceRepository.findById(invoiceId)
-                .orElseThrow(() -> new RuntimeException("Không tìm thấy hóa đơn!"));
+        Invoice invoice = soHuu.hoaDonChuTro(invoiceId);
 
         if (invoice.getStatus() == Enum.InvoiceStatus.PAID) {
             throw new RuntimeException("Hóa đơn này đã được thanh toán rồi!");

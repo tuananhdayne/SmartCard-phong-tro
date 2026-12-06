@@ -2,6 +2,8 @@ package com.example.QLPT.Repository;
 
 import com.example.QLPT.Enity.Enum.Enum;
 import com.example.QLPT.Enity.Room;
+import org.springframework.data.repository.query.Param;
+import java.util.Collection;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.stereotype.Repository;
@@ -25,4 +27,10 @@ public interface RoomRepository extends JpaRepository<Room, Long> {
     List<Room> findByStatus(Enum.RoomStatus status);
     @Query("select (count(r) > 0) from Room r where r.property.id = :propertyId and r.roomNumber = :roomNumber and r.deletedAt is null")
     boolean existsByPropertyIdAndRoomNumber(Long propertyId, String roomNumber);
+
+    @Query("select r from Room r where r.property.id in :propertyIds and r.deletedAt is null")
+    List<Room> findByPropertyIds(@Param("propertyIds") Collection<Long> propertyIds);
+
+    @Query("select r from Room r join fetch r.property p where p.landlord.email = :email and p.deletedAt is null and r.deletedAt is null")
+    List<Room> findByLandlordEmail(@Param("email") String email);
 }

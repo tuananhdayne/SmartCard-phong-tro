@@ -26,22 +26,22 @@ public class Manage_User_Controller {
     }
 
     @PostMapping
-    public ResponseEntity<Manage_User_DTO> createUser(@Valid @RequestBody Manage_User_DTO dto) {
+    public ResponseEntity<?> createUser(@Valid @RequestBody Manage_User_DTO dto) {
         try {
             Manage_User_DTO createdUser = manageUserService.createUser(dto);
             return new ResponseEntity<>(createdUser, HttpStatus.CREATED);
         } catch (RuntimeException e) {
-            return ResponseEntity.badRequest().body(null);
+            return ResponseEntity.badRequest().body(java.util.Map.of("message", String.valueOf(e.getMessage())));
         }
     }
 
     @PutMapping("/{id}")
-    public ResponseEntity<Manage_User_DTO> updateUser(@PathVariable Long id, @Valid @RequestBody Manage_User_DTO dto) {
+    public ResponseEntity<?> updateUser(@PathVariable Long id, @Valid @RequestBody Manage_User_DTO dto) {
         try {
             Manage_User_DTO updatedUser = manageUserService.updateUser(id, dto);
             return ResponseEntity.ok(updatedUser);
         } catch (RuntimeException e) {
-            return ResponseEntity.badRequest().body(null);
+            return ResponseEntity.badRequest().body(java.util.Map.of("message", String.valueOf(e.getMessage())));
         }
     }
 

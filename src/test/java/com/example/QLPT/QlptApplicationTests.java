@@ -24,6 +24,33 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
 @SpringBootTest
 @AutoConfigureMockMvc
 class QlptApplicationTests {
+    /**
+     * Mọi request trong test đều kèm header handshake RSA (X-App-RSA-Payload) giống app Flutter,
+     * sinh mới cho TỪNG request (timestamp chỉ có hạn 60 giây). Không có header => HandshakeFilter trả 403.
+     */
+    @org.springframework.boot.test.context.TestConfiguration
+    static class HandshakeHeader {
+        @org.springframework.context.annotation.Bean
+        org.springframework.boot.test.autoconfigure.web.servlet.MockMvcBuilderCustomizer handshakeOnEveryRequest(
+                @org.springframework.beans.factory.annotation.Value("${app.security.rsa-private-key}") String privateKeyBase64) throws Exception {
+            var kf = java.security.KeyFactory.getInstance("RSA");
+            var priv = (java.security.interfaces.RSAPrivateCrtKey) kf.generatePrivate(
+                    new java.security.spec.PKCS8EncodedKeySpec(Base64.getDecoder().decode(privateKeyBase64)));
+            var pub = kf.generatePublic(new java.security.spec.RSAPublicKeySpec(priv.getModulus(), priv.getPublicExponent()));
+            return builder -> builder.defaultRequest(get("/").with(request -> {
+                try {
+                    var cipher = javax.crypto.Cipher.getInstance("RSA/ECB/PKCS1Padding");
+                    cipher.init(javax.crypto.Cipher.ENCRYPT_MODE, pub);
+                    request.addHeader("X-App-RSA-Payload", Base64.getEncoder().encodeToString(
+                            cipher.doFinal(String.valueOf(System.currentTimeMillis()).getBytes())));
+                } catch (java.security.GeneralSecurityException e) {
+                    throw new IllegalStateException(e);
+                }
+                return request;
+            }));
+        }
+    }
+
     static final String SCHEMA = "qlpt_test_" + UUID.randomUUID().toString().replace("-", "");
     static String url, username, password;
     @DynamicPropertySource static void database(DynamicPropertyRegistry registry) throws Exception {
@@ -37,8 +64,15 @@ class QlptApplicationTests {
         registry.add("spring.datasource.username", () -> username);
         registry.add("spring.datasource.password", () -> password);
         registry.add("spring.jpa.hibernate.ddl-auto", () -> "create");
+        // Ảnh test ghi vào thư mục tạm, không đè ảnh thật trong storage/ (id người dùng test có thể trùng id thật)
+        MEDIA = java.nio.file.Files.createTempDirectory("qlpt-test-media");
+        registry.add("app.media.storage-dir", () -> MEDIA.toString());
     }
+    static java.nio.file.Path MEDIA;
     @AfterAll static void cleanup() throws Exception {
+        try (var walk = java.nio.file.Files.walk(MEDIA)) {
+            walk.sorted(java.util.Comparator.reverseOrder()).forEach(f -> f.toFile().delete());
+        }
         try (var c = DriverManager.getConnection(url, username, password); var s = c.createStatement()) { s.execute("DROP SCHEMA " + SCHEMA + " CASCADE"); }
     }
     @Autowired MockMvc mvc;
@@ -79,13 +113,34 @@ class QlptApplicationTests {
         call("POST", "/api/landlord/manage/properties", Map.of("name", "Test house", "address", "Test address", "billingDay", 1, "paymentDeadlineDay", 10), landlord, "LANDLORD");
         return properties.findByLandlordIdAndDeletedAtIsNull(users.findByEmail(landlord).orElseThrow().getId()).getFirst().getId();
     }
+    /** Đăng ký hiện bắt buộc: họ tên (chỉ chữ), SĐT 10 số bắt đầu 0, CCCD 9/12 số. */
+    static Map<String, Object> registration(String email, String fullName) {
+        var r = new java.util.Random();
+        String phone = "09" + String.format("%08d", r.nextInt(100_000_000));
+        String cccd = String.format("%06d%06d", r.nextInt(1_000_000), r.nextInt(1_000_000));
+        return Map.of("email", email, "password", "123456", "fullName", fullName, "phoneNumber", phone, "identityNumber", cccd,
+                "dateOfBirth", "2000-05-20", "photoBase64", PORTRAIT);
+    }
+    /** Ảnh chân dung nhỏ (bắt buộc khi đăng ký vì sẽ ghi lên thẻ). */
+    static final String PORTRAIT = portrait();
+    static String portrait() {
+        try {
+            var img = new java.awt.image.BufferedImage(40, 50, java.awt.image.BufferedImage.TYPE_INT_RGB);
+            var g = img.createGraphics(); g.setColor(java.awt.Color.ORANGE); g.fillOval(5, 5, 30, 40); g.dispose();
+            var out = new java.io.ByteArrayOutputStream();
+            javax.imageio.ImageIO.write(img, "png", out);
+            return java.util.Base64.getEncoder().encodeToString(out.toByteArray());
+        } catch (java.io.IOException e) {
+            throw new IllegalStateException(e);
+        }
+    }
     long room(long property, String number) throws Exception {
         call("POST", "/api/landlord/manage/rooms", Map.of("propertyId", property, "roomNumber", number, "area", 20, "maxCapacity", 2, "basePrice", 1000000), landlord, "LANDLORD");
         return rooms.findByPropertyId(property).stream().filter(r -> number.equals(r.getRoomNumber())).findFirst().orElseThrow().getId();
     }
     @Test void completeRentalBillingAndPaymentWorkflow() throws Exception {
         String tenant = UUID.randomUUID() + "@tenant.test";
-        call("POST", "/api/auth/register", Map.of("email", tenant, "password", "123456", "fullName", "Test tenant"), null, null);
+        call("POST", "/api/auth/register", registration(tenant, "Test tenant"), null, null);
         var login = call("POST", "/api/auth/login", Map.of("email", tenant, "password", "123456"), null, null);
         assertThat(login.toString()).contains("Bearer");
         mvc.perform(get("/api/profile/me").header("Authorization", "Bearer " + login.get("token").asText())).andExpect(status().isOk());
@@ -132,7 +187,14 @@ class QlptApplicationTests {
         }
     }
     @Test void catalogAndUserManagementAndAlternativeRentalRoutes() throws Exception {
-        var tenant = call("POST", "/api/landlady/users", Map.of("email", UUID.randomUUID() + "@test.test", "fullName", "New tenant"), landlord, "LANDLORD");
+        // Thiếu ngày sinh / ảnh chân dung (thẻ cần) => bị từ chối
+        mvc.perform(post("/api/landlady/users").with(user(landlord).roles("LANDLORD")).contentType("application/json")
+                .content(json.writeValueAsBytes(Map.of("email", UUID.randomUUID() + "@test.test", "fullName", "No photo")))).andExpect(status().isBadRequest());
+        var tenant = call("POST", "/api/landlady/users", Map.of("email", UUID.randomUUID() + "@test.test", "fullName", "New tenant",
+                "dateOfBirth", "1999-01-02", "photoBase64", PORTRAIT), landlord, "LANDLORD");
+        assertThat(tenant.get("hasPhoto").asBoolean()).isTrue();
+        assertThat(tenant.get("dateOfBirth").asText()).isEqualTo("1999-01-02");
+        assertThat(tenant.has("photoBase64")).isFalse();
         long id = tenant.get("id").asLong();
         call("PUT", "/api/landlady/users/" + id, Map.of("fullName", "Changed", "role", "TENANT", "status", "ACTIVE"), landlord, "LANDLORD");
         call("GET", "/api/landlady/users", null, landlord, "LANDLORD");
@@ -164,7 +226,7 @@ class QlptApplicationTests {
     }
     @Test void longFcmTokenCanBeSaved() throws Exception {
         String email = UUID.randomUUID() + "@test.test";
-        call("POST", "/api/auth/register", Map.of("email", email, "password", "123456"), null, null);
+        call("POST", "/api/auth/register", registration(email, "Test user"), null, null);
         call("PUT", "/api/tenant/fcm-token", Map.of("fcmToken", "t".repeat(300)), email, "TENANT");
         assertThat(users.findByEmail(email).orElseThrow().getFcmToken()).hasSize(300);
         call("POST", "/api/auth/login", Map.of("email", email, "password", "123456", "fcmToken", "t".repeat(400)), null, null);

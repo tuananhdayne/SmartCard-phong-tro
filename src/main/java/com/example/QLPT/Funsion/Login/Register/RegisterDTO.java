@@ -31,4 +31,17 @@ public class RegisterDTO {
     // Chỉ cho phép nhập 9 số (CMND cũ) hoặc 12 số (CCCD mới)
     @Pattern(regexp = "^(\\d{9}|\\d{12})$", message = "Số CCCD/CMND phải gồm 9 hoặc 12 chữ số")
     private String identityNumber;
+
+    // ===== Thông tin thẻ thông minh cần (ghi lên chip khi cấp thẻ) =====
+    @NotNull(message = "Ngày sinh không được để trống")
+    @Past(message = "Ngày sinh phải là ngày trong quá khứ")
+    private java.time.LocalDate dateOfBirth;
+
+    @NotBlank(message = "Quê quán không được để trống")
+    @jakarta.validation.constraints.Size(max = 100, message = "Quê quán tối đa 100 ký tự")
+    private String hometown;
+
+    /** Ảnh chân dung JPEG/PNG dạng Base64 – bắt buộc, sẽ được nén và ghi lên thẻ. */
+    @NotBlank(message = "Bắt buộc phải có ảnh chân dung (ảnh này được ghi lên thẻ)")
+    private String photoBase64;
 }

@@ -21,6 +21,7 @@ import java.util.regex.Pattern;
 public class PayService {
 
     private final InvoiceRepository invoiceRepository;
+    private final com.example.QLPT.Security.KiemQuyenSoHuu soHuu; // chỉ hóa đơn của chính mình
 
     @Value("${payment.bank-id:MB}")
     private String bankId;
@@ -34,8 +35,7 @@ public class PayService {
     private final FcmNotificationService fcmNotificationService;
     // 1. Tạo thông tin VietQR cho hóa đơn
     public PayDTO.VietQRResponse generateVietQR(Long invoiceId) {
-        Invoice invoice = invoiceRepository.findById(invoiceId)
-                .orElseThrow(() -> new RuntimeException("Không tìm thấy hóa đơn!"));
+        Invoice invoice = soHuu.hoaDonNguoiThue(invoiceId);
 
         if (invoice.getStatus() == Enum.InvoiceStatus.PAID) {
             throw new RuntimeException("Hóa đơn này đã được thanh toán!");

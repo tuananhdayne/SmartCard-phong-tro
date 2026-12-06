@@ -2,6 +2,8 @@ package com.example.QLPT.Security;
 
 import com.example.QLPT.Security.jwt.JwtAuthFilter;
 import com.example.QLPT.security_ATBM.Anti_Request.AntiRequest;
+import com.example.QLPT.TheThongMinh.BaoMat.CardGatewayAuthFilter;
+import com.example.QLPT.TheThongMinh.BaoMat.CardGatewaySigner;
 import com.example.QLPT.security_ATBM.shake_hands_ClientServer.HandshakeFilter;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Bean;
@@ -40,6 +42,9 @@ public class SecurityConfig {
     @Autowired
     private AntiRequest antiRequest;
 
+    @Autowired
+    private CardGatewaySigner cardGatewaySigner;
+
     // Mã hóa mật khẩu
     @Bean
     public PasswordEncoder passwordEncoder() {
@@ -76,6 +81,7 @@ public class SecurityConfig {
                         .requestMatchers(EndpointConstants.ADMIN_ENDPOINTS).hasRole("ADMIN")
                         .requestMatchers(EndpointConstants.LANDLORD_ENDPOINTS).hasRole("LANDLORD")
                         .requestMatchers(EndpointConstants.TENANT_ENDPOINTS).hasRole("TENANT")
+                        .requestMatchers(EndpointConstants.CARD_GATEWAY_ENDPOINTS).hasRole("CARD_GATEWAY")
 
                         // Các request khác bắt buộc phải có token đăng nhập
                         .anyRequest().authenticated()
@@ -85,6 +91,7 @@ public class SecurityConfig {
 
         // BỘ LỌC CHẶN THEO THỨ TỰ: AntiRequest (Chống spam) -> Handshake (Bắt tay chống rác) -> JWT (Kiểm tra Token)
         http.addFilterBefore(antiRequest, UsernamePasswordAuthenticationFilter.class);
+        http.addFilterBefore(new CardGatewayAuthFilter(cardGatewaySigner), UsernamePasswordAuthenticationFilter.class); // HMAC cho Card Bridge
         http.addFilterBefore(handshakeFilter, UsernamePasswordAuthenticationFilter.class);
         http.addFilterBefore(jwtAuthFilter, UsernamePasswordAuthenticationFilter.class);
 
@@ -104,6 +111,8 @@ public class SecurityConfig {
 
         // Cho phép gửi mọi header và kèm theo token/credentials
         configuration.setAllowedHeaders(List.of("*"));
+        // Flutter Web đọc được ETag để gửi lại If-None-Match (xem HttpCacheConfig)
+        configuration.setExposedHeaders(List.of("ETag"));
         configuration.setAllowCredentials(true);
 
         UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();

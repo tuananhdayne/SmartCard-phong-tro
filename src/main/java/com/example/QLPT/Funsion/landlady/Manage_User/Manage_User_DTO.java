@@ -24,6 +24,18 @@ public class Manage_User_DTO {
     private String role;
     private String status;
 
+    // ===== Thông tin thẻ thông minh cần (sửa ở đây => tự ghi lại xuống thẻ đang dùng) =====
+    @Past(message = "Ngày sinh phải là ngày trong quá khứ")
+    private LocalDate dateOfBirth;
+    @jakarta.validation.constraints.Size(max = 100, message = "Quê quán tối đa 100 ký tự")
+    private String hometown;        // quê quán (ghi lên thẻ)
+    /** Chỉ gửi lên khi đổi ảnh (Base64 JPEG/PNG). Không bao giờ trả về. */
+    @com.fasterxml.jackson.annotation.JsonProperty(access = com.fasterxml.jackson.annotation.JsonProperty.Access.WRITE_ONLY)
+    private String photoBase64;
+    private Boolean hasPhoto;
+    /** Kết quả ghi lại xuống thẻ sau khi cập nhật (null nếu không có thẻ). */
+    private String cardSyncMessage;
+
     private List<RentedRoomInfo> rentedRooms;
 
     @Getter @Setter @NoArgsConstructor @AllArgsConstructor @Builder

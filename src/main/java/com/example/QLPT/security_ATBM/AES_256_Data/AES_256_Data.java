@@ -2,11 +2,7 @@ package com.example.QLPT.security_ATBM.AES_256_Data;
 
 import jakarta.persistence.AttributeConverter;
 import jakarta.persistence.Converter;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.boot.ApplicationArguments;
-import org.springframework.boot.ApplicationRunner;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 
 import javax.crypto.Cipher;
@@ -15,8 +11,6 @@ import javax.crypto.spec.SecretKeySpec;
 import java.nio.charset.StandardCharsets;
 import java.security.SecureRandom;
 import java.util.Base64;
-import java.util.List;
-import java.util.Map;
 
 /**
  * MÃ HÓA DỮ LIỆU NGƯỜI DÙNG BẰNG AES-256 (đối xứng: cùng 1 khóa để mã hóa và giải mã)
@@ -26,8 +20,7 @@ import java.util.Map;
  *     - Khi LƯU xuống DB  -> tự động gọi convertToDatabaseColumn() -> MÃ HÓA
  *     - Khi ĐỌC từ DB lên -> tự động gọi convertToEntityAttribute() -> GIẢI MÃ
  *     => Các Service/Controller KHÔNG phải sửa gì, vẫn get/set chữ bình thường.
- *  2. Là "ApplicationRunner": mỗi lần khởi động server sẽ quét bảng users,
- *     dòng nào còn chữ thường (data cũ chưa mã hóa) thì mã hóa luôn.
+ *  2. Data cũ còn chữ thường: MaHoaDuLieuCu tự quét MỌI cột gắn @Convert này khi khởi động và mã hóa luôn.
  *
  * Thuật toán: AES-256-GCM
  *  - Khóa 256 bit (32 byte), lấy từ application.properties (app.security.aes-256-key)
@@ -42,20 +35,14 @@ import java.util.Map;
  */
 @Component
 @Converter
-public class AES_256_Data implements AttributeConverter<String, String>, ApplicationRunner {
+public class AES_256_Data implements AttributeConverter<String, String> {
 
     private static final String ALGORITHM = "AES/GCM/NoPadding";
     private static final int IV_LENGTH = 12;                   // 12 byte = chuẩn cho GCM
     private static final int TAG_LENGTH_BIT = 128;             // Tag xác thực 16 byte
 
-    // Các cột của bảng users cần mã hóa (phải khớp với các field gắn @Convert trong User.java)
-    private static final String[] USER_COLUMNS = {"full_name", "phone_number", "identity_number"};
-
     private static SecretKeySpec secretKey;                    // static để mọi nơi dùng chung 1 khóa
     private static final SecureRandom RANDOM = new SecureRandom();
-
-    @Autowired
-    private JdbcTemplate jdbcTemplate;
 
     // ===================== NẠP KHÓA AES-256 =====================
     @Value("${app.security.aes-256-key}")
@@ -72,11 +59,40 @@ public class AES_256_Data implements AttributeConverter<String, String>, Applica
         if (plainText == null || isEncrypted(plainText)) {
             return plainText; // null hoặc đã mã hóa rồi thì không mã hóa lần 2
         }
-        try {
-            // 1. Sinh IV ngẫu nhiên
-            byte[] iv = new byte[IV_LENGTH];
-            RANDOM.nextBytes(iv);
+        byte[] iv = new byte[IV_LENGTH];
+        RANDOM.nextBytes(iv); // 1. IV ngẫu nhiên: cùng chuỗi mỗi lần ra bản mã khác
+        return seal(plainText, iv);
+    }
 
+    // ===================== MÃ HÓA CỐ ĐỊNH (email) =====================
+    /**
+     * Cùng chuỗi => cùng bản mã (vẫn AES-256-GCM, IV = HMAC-SHA256(khóa IV, chuỗi) lấy 12 byte đầu).
+     * Dùng cho EMAIL: DB không còn email chữ thường nhưng vẫn tìm được theo email (đăng nhập, chặn trùng, unique index).
+     * IV chỉ lặp lại khi chính chuỗi lặp lại => chỉ lộ "2 ô bằng nhau", không lộ nội dung.
+     */
+    public static String encryptDeterministic(String plainText) {
+        if (plainText == null || isEncrypted(plainText)) return plainText;
+        try {
+            byte[] ivKey = java.security.MessageDigest.getInstance("SHA-256")
+                    .digest(concat("QLPT-deterministic-iv".getBytes(StandardCharsets.UTF_8), secretKey.getEncoded()));
+            javax.crypto.Mac mac = javax.crypto.Mac.getInstance("HmacSHA256");
+            mac.init(new SecretKeySpec(ivKey, "HmacSHA256"));
+            byte[] iv = java.util.Arrays.copyOf(mac.doFinal(plainText.getBytes(StandardCharsets.UTF_8)), IV_LENGTH);
+            return seal(plainText, iv);
+        } catch (java.security.GeneralSecurityException e) {
+            throw new IllegalStateException("Lỗi mã hóa AES-256", e);
+        }
+    }
+
+    private static byte[] concat(byte[] a, byte[] b) {
+        byte[] r = java.util.Arrays.copyOf(a, a.length + b.length);
+        System.arraycopy(b, 0, r, a.length, b.length);
+        return r;
+    }
+
+    /** AES-256-GCM với IV cho trước, kết quả Base64(IV ‖ CipherText ‖ Tag). */
+    private static String seal(String plainText, byte[] iv) {
+        try {
             // 2. Mã hóa bằng khóa + IV
             Cipher cipher = Cipher.getInstance(ALGORITHM);
             cipher.init(Cipher.ENCRYPT_MODE, secretKey, new GCMParameterSpec(TAG_LENGTH_BIT, iv));
@@ -144,25 +160,5 @@ public class AES_256_Data implements AttributeConverter<String, String>, Applica
     @Override
     public String convertToEntityAttribute(String dbData) {   // DB -> Java
         return decrypt(dbData);
-    }
-
-    // ===================== MÃ HÓA DATA CŨ KHI KHỞI ĐỘNG =====================
-    @Override
-    public void run(ApplicationArguments args) {
-        List<Map<String, Object>> rows = jdbcTemplate.queryForList(
-                "SELECT id, " + String.join(", ", USER_COLUMNS) + " FROM users");
-
-        int count = 0;
-        for (Map<String, Object> row : rows) {
-            for (String column : USER_COLUMNS) {
-                String value = (String) row.get(column);
-                if (value != null && !isEncrypted(value)) { // chưa mã hóa
-                    jdbcTemplate.update("UPDATE users SET " + column + " = ? WHERE id = ?",
-                            encrypt(value), row.get("id"));
-                    count++;
-                }
-            }
-        }
-        System.out.println("[AES-256] Đã mã hóa " + count + " ô dữ liệu cũ trong bảng users.");
     }
 }
