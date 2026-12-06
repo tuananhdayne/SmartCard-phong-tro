@@ -75,33 +75,63 @@ task dumpClassPath(dependsOn: ['idea']) {
 }
 
 application {
-    mainClass = 'main.Run'
+    mainClass = 'main.MainBackendGui'
 }
 
 // Card Bridge: trung gian HTTP giữa Server Spring Boot <-> Thẻ Java Card
-// Chạy: gradlew :applet:runBridge   (thêm -Dbridge.mode=PCSC để dùng đầu đọc thật)
+// Chạy: gradlew :applet:runBridge   (chế độ giả lập jCardSim, cổng 8088)
 task runBridge(type: JavaExec) {
     group = 'application'
-    description = 'Chạy Card Bridge (HTTP 9090) kết nối Java Card với server Spring Boot'
+    description = 'Chạy Card Bridge (HTTP 8088) kết nối Java Card với server Spring Boot'
     classpath = sourceSets.main.runtimeClasspath
-    main = 'bridge.BridgeMain'
+    main = 'main.CardBridgeServer'
     systemProperties System.getProperties().findAll { it.key.toString().startsWith('bridge.') }
     standardInput = System.in
 }
 
-// Chạy: gradlew :applet:runTerminal  => Card Bridge + GIAO DIỆN MÁY ĐẦU CUỐI (test ra vào bằng PIN, nạp/thanh toán bằng OTP)
+// Chạy: gradlew :applet:runTerminal  => Card Bridge + GIAO DIỆN ĐẦU ĐỌC (nhiều thẻ ảo, quét thẻ)
 task runTerminal(type: JavaExec) {
     group = 'application'
     description = 'Chạy Card Bridge kèm giao diện máy đầu cuối để test chức năng thẻ'
     classpath = sourceSets.main.runtimeClasspath
-    main = 'bridge.BridgeMain'
+    main = 'main.MainBackendGui'
     systemProperties System.getProperties().findAll { it.key.toString().startsWith('bridge.') }
     systemProperty 'bridge.gui', 'true'
     systemProperty 'file.encoding', 'UTF-8'
     standardInput = System.in
 }
 
+// Chạy: gradlew :applet:runThe -Dbridge.card.file=...	he_1.the  => cửa sổ THẺ CỨNG (chỉ cắm / rút vào cây quẹt)
+task runThe(type: JavaExec) {
+    group = 'application'
+    description = 'Cửa sổ 1 thẻ cứng: cắm vào / rút khỏi đầu đọc của cây quẹt'
+    classpath = sourceSets.main.runtimeClasspath
+    main = 'main.TheCung'
+    systemProperties System.getProperties().findAll { it.key.toString().startsWith('bridge.') }
+    systemProperty 'file.encoding', 'UTF-8'
+}
+
+// Ghi classpath ra build/classpath.txt để các file .bat chạy java trực tiếp (đầu đọc cây quẹt, từng thẻ cứng)
+task xuatClasspath {
+    dependsOn 'classes'
+    doLast { file("$buildDir/classpath.txt").text = sourceSets.main.runtimeClasspath.asPath }
+}
+
+// Chạy: gradlew :applet:taoTheMau -Dbridge.card.dir=...  => sản xuất sẵn 3 thẻ test the_1/2/3.the (mỗi thẻ 1 file)
+task taoTheMau(type: JavaExec) {
+    group = 'application'
+    description = 'Sản xuất sẵn 3 thẻ trắng để test, mỗi thẻ 1 file riêng'
+    classpath = sourceSets.main.runtimeClasspath
+    main = 'main.TaoTheMau'
+    systemProperties System.getProperties().findAll { it.key.toString().startsWith('bridge.') }
+    systemProperty 'file.encoding', 'UTF-8'
+}
+
 test {
+    // Kho thẻ riêng cho test (không lẫn với thẻ thật the_ao/)
+    def khoTest = file("$buildDir/tmp/the_ao_test")
+    systemProperty 'bridge.card.dir', khoTest.absolutePath
+    doFirst { delete khoTest }
     // useTestNG()
     useJUnitPlatform {
         excludeTags 'manual'

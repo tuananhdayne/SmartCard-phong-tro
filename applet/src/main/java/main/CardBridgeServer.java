@@ -30,7 +30,17 @@ public class CardBridgeServer {
         server.createContext("/bridge/card/public-key", ex -> handle(ex, body -> svc.publicKey()));
         server.createContext("/bridge/reader/new-card", ex -> handle(ex, body -> svc.createAndInsertNewCard()));
         server.createContext("/bridge/reader/insert",   ex -> handle(ex, body -> svc.insertSlot(getStr(body, "slot"))));
+        // Thẻ cứng (the_1_<UID>.bat…) cắm vào khe đầu đọc của cây
+        server.createContext("/bridge/reader/insert-file", ex -> handle(ex, body -> svc.insertFile(getStr(body, "file"))));
+        server.createContext("/bridge/reader/eject",    ex -> handle(ex, body -> svc.ejectCard()));
         server.createContext("/bridge/reader/reset",    ex -> handle(ex, body -> svc.resetReader()));
+        server.createContext("/bridge/reader/slots",    ex -> handle(ex, body -> svc.listSlots()));
+
+        // Kênh bảo mật: nonce chống phát lại, trạng thái thẻ, cá nhân hóa (nạp public key server riêng của thẻ)
+        server.createContext("/bridge/card/challenge",  ex -> handle(ex, body -> svc.challenge(getStr(body, "expectedCardUid"))));
+        server.createContext("/bridge/card/status",     ex -> handle(ex, body -> svc.cardStatus(getStr(body, "expectedCardUid"))));
+        server.createContext("/bridge/card/server-key", ex -> handle(ex, body ->
+                svc.setServerKey(getStr(body, "expectedCardUid"), getStr(body, "modulusHex"), getStr(body, "exponentHex"))));
 
         // Thẻ & PIN
         server.createContext("/bridge/card/pin/verify", ex -> handle(ex, body ->
@@ -52,11 +62,19 @@ public class CardBridgeServer {
 
         // Ví điện tử MAC
         server.createContext("/bridge/card/credit",  ex -> handle(ex, body ->
-                svc.credit(getStr(body, "expectedCardUid"), getStr(body, "payloadHex"))));
+                svc.credit(getStr(body, "expectedCardUid"), getStr(body, "pin"), getStr(body, "payloadHex"))));
         server.createContext("/bridge/card/debit",   ex -> handle(ex, body ->
                 svc.debit(getStr(body, "expectedCardUid"), getStr(body, "pin"), getStr(body, "payloadHex"))));
         server.createContext("/bridge/card/balance", ex -> handle(ex, body ->
                 svc.balance(getStr(body, "expectedCardUid"), getStr(body, "pin"))));
+
+        // Vùng dữ liệu offline + trả bằng PIN (máy quẹt mất kết nối server)
+        server.createContext("/bridge/card/offline/set", ex -> handle(ex, body ->
+                svc.setOffline(getStr(body, "expectedCardUid"), getStr(body, "adminPayloadHex"))));
+        server.createContext("/bridge/card/offline/get", ex -> handle(ex, body ->
+                svc.getOffline(getStr(body, "expectedCardUid"), getStr(body, "pin"))));
+        server.createContext("/bridge/card/pay-pin", ex -> handle(ex, body ->
+                svc.payPin(getStr(body, "expectedCardUid"), getStr(body, "pin"), Integer.parseInt(getStr(body, "amount").trim()))));
 
         server.setExecutor(Executors.newFixedThreadPool(4));
         server.start();
@@ -72,9 +90,18 @@ public class CardBridgeServer {
         ex.getResponseHeaders().add("Content-Type", "application/json; charset=UTF-8");
         byte[] rawBody = readBytes(ex.getRequestBody());
 
+        String idHeader = ex.getRequestHeaders().getFirst("X-Gateway-Id");
         String tsHeader = ex.getRequestHeaders().getFirst("X-Gateway-Timestamp");
         String sigHeader = ex.getRequestHeaders().getFirst("X-Gateway-Signature");
-        if (!verifyHmac(tsHeader, sigHeader, ex.getRequestMethod(), ex.getRequestURI().getPath(), rawBody)) {
+        String path = ex.getRequestURI().getPath();
+        boolean laCay = CardService.KIOSK_ID.equals(idHeader);
+        if (laCay && !KIOSK_PATHS.contains(path)) {
+            // Cây chỉ được các lệnh chip TỰ KIỂM; cấp thẻ, lệnh quản trị, nạp/trừ có chữ ký server… chỉ server gọi
+            send(ex, 403, "{\"message\":\"Cây quẹt không được dùng lệnh này của đầu đọc\"}");
+            return;
+        }
+        if (!verifyHmac(laCay ? CardService.KIOSK_SECRET : CardService.GATEWAY_SECRET,
+                tsHeader, sigHeader, ex.getRequestMethod(), path, rawBody)) {
             send(ex, 401, "{\"message\":\"Sai chữ ký HMAC gateway\"}");
             return;
         }
@@ -83,18 +110,26 @@ public class CardBridgeServer {
         try {
             String bodyStr = new String(rawBody, StandardCharsets.UTF_8);
             res = action.run(bodyStr);
-        } catch (Exception e) {
-            res = new CardService.BridgeResult(500, "{\"message\":\"" + e.getMessage() + "\"}");
+        } catch (Throwable e) { // Bắt cả Error để luôn trả lời, không để server chờ tới timeout
+            res = new CardService.BridgeResult(500, "{\"message\":\"Lỗi bridge: " + String.valueOf(e.getMessage()).replace("\\", "/").replace("\"", "'") + "\"}");
         }
         send(ex, res.httpStatus, res.jsonBody);
     }
 
-    private static boolean verifyHmac(String tsHeader, String sigHeader, String method, String path, byte[] body) {
+    /**
+     * Lệnh cây quẹt được gọi thẳng (dùng khi mất server): chip tự kiểm PIN / cờ ủy quyền, không lệnh nào ghi được
+     * dữ liệu cần chữ ký server (cấp thẻ, nạp tiền, khóa/mở khóa, ghi cờ ủy quyền…).
+     */
+    private static final java.util.Set<String> KIOSK_PATHS = new java.util.HashSet<>(java.util.Arrays.asList(
+            "/bridge/status", "/bridge/reader/eject", "/bridge/card/pin/verify", "/bridge/card/read",
+            "/bridge/card/pin/change", "/bridge/card/offline/get", "/bridge/card/pay-pin"));
+
+    private static boolean verifyHmac(String secret, String tsHeader, String sigHeader, String method, String path, byte[] body) {
         if (tsHeader == null || sigHeader == null) return false;
         try {
             long ts = Long.parseLong(tsHeader);
             if (Math.abs(System.currentTimeMillis() - ts) > 60_000L) return false;
-            String expected = CardService.signGateway(ts, method, path, body);
+            String expected = CardService.sign(secret, ts, method, path, body);
             return MessageDigest.isEqual(
                     expected.getBytes(StandardCharsets.UTF_8),
                     sigHeader.getBytes(StandardCharsets.UTF_8));
@@ -119,9 +154,47 @@ public class CardBridgeServer {
         return baos.toByteArray();
     }
 
-    private static String getStr(String json, String key) {
-        Matcher m = Pattern.compile("\"" + key + "\"\\s*:\\s*\"((?:\\\\.|[^\"])*)\"").matcher(json);
-        return m.find() ? m.group(1).replace("\\\"", "\"").replace("\\\\", "\\") : "";
+    /**
+     * Lấy giá trị chuỗi theo key trong JSON phẳng. Duyệt tay (không dùng regex đệ quy:
+     * regex cũ bị StackOverflowError với chuỗi dài như ảnh hex ~6KB => bridge treo).
+     */
+    static String getStr(String json, String key) {
+        String needle = "\"" + key + "\"";
+        int i = json.indexOf(needle);
+        while (i >= 0) {
+            int j = i + needle.length();
+            while (j < json.length() && Character.isWhitespace(json.charAt(j))) j++;
+            if (j < json.length() && json.charAt(j) == ':') {
+                j++;
+                while (j < json.length() && Character.isWhitespace(json.charAt(j))) j++;
+                if (j >= json.length() || json.charAt(j) != '"') return "";
+                StringBuilder sb = new StringBuilder();
+                for (int k = j + 1; k < json.length(); k++) {
+                    char c = json.charAt(k);
+                    if (c == '"') return sb.toString();
+                    if (c == '\\' && k + 1 < json.length()) {
+                        char n = json.charAt(++k);
+                        switch (n) {
+                            case 'n': sb.append('\n'); break;
+                            case 't': sb.append('\t'); break;
+                            case 'r': sb.append('\r'); break;
+                            case 'u':
+                                if (k + 4 < json.length()) {
+                                    sb.append((char) Integer.parseInt(json.substring(k + 1, k + 5), 16));
+                                    k += 4;
+                                }
+                                break;
+                            default: sb.append(n);
+                        }
+                    } else {
+                        sb.append(c);
+                    }
+                }
+                return "";
+            }
+            i = json.indexOf(needle, i + 1);
+        }
+        return "";
     }
 
     private static boolean getBool(String json, String key) {

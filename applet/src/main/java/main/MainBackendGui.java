@@ -10,6 +10,7 @@ public class MainBackendGui extends JFrame {
     private final CardService cardService;
     private final CardPanel cardPanel;
     private final JButton btnTapCard;
+    private final JComboBox<String> cboSlots = new JComboBox<>();
 
     private boolean isFlashing = false;
     private boolean isError = false;
@@ -17,7 +18,7 @@ public class MainBackendGui extends JFrame {
 
     public MainBackendGui() {
         setTitle("Virtual Smart Card Reader (:8088 -> :8080)");
-        setSize(460, 360);
+        setSize(600, 420);
         setResizable(false);
         setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
         setLocationRelativeTo(null);
@@ -30,7 +31,10 @@ public class MainBackendGui extends JFrame {
             statusText = "LỖI MỞ CỔNG 8088: " + ex.getMessage();
         }
 
-        cardService.setStatusListener(msg -> SwingUtilities.invokeLater(() -> flashCard(msg, false)));
+        cardService.setStatusListener(msg -> SwingUtilities.invokeLater(() -> {
+            flashCard(msg, false);
+            if (msg.startsWith("THẺ MỚI") || msg.startsWith("ĐÃ NẠP THẺ") || msg.startsWith("ĐÃ RÚT")) refreshSlots();
+        }));
 
         JPanel root = new JPanel(new BorderLayout(15, 15));
         root.setBackground(new Color(24, 26, 32));
@@ -52,7 +56,62 @@ public class MainBackendGui extends JFrame {
         btnTapCard.addActionListener(e -> onTapCard());
 
         root.add(btnTapCard, BorderLayout.SOUTH);
+        root.add(buildSlotBar(), BorderLayout.NORTH);
         add(root);
+        refreshSlots();
+    }
+
+    /** NHIỀU THẺ: chọn thẻ ảo để "cắm" vào đầu đọc, hoặc tạo thẻ trắng mới để cấp cho phòng khác. */
+    private JPanel buildSlotBar() {
+        JPanel bar = new JPanel(new BorderLayout(8, 0));
+        bar.setOpaque(false);
+        cboSlots.setFont(new Font("Consolas", Font.PLAIN, 13));
+        JButton btnInsert = smallButton("Cắm thẻ");
+        JButton btnEject = smallButton("Rút thẻ");
+        JButton btnNew = smallButton("+ Thẻ trắng");
+        btnEject.addActionListener(e -> {
+            cardService.ejectCard();
+            flashCard("ĐÃ RÚT THẺ KHỎI ĐẦU ĐỌC", false);
+            refreshSlots();
+        });
+        btnInsert.addActionListener(e -> {
+            Object sel = cboSlots.getSelectedItem();
+            if (sel == null) return;
+            CardService.BridgeResult r = cardService.insertSlot(sel.toString().split(" ")[0]);
+            flashCard(r.httpStatus == 200 ? "ĐÃ CẮM THẺ " + sel : "LỖI: " + r.jsonBody, r.httpStatus != 200);
+            refreshSlots();
+        });
+        btnNew.addActionListener(e -> {
+            cardService.createAndInsertNewCard();
+            refreshSlots();
+        });
+        JPanel btns = new JPanel(new GridLayout(1, 3, 6, 0));
+        btns.setOpaque(false);
+        btns.add(btnInsert);
+        btns.add(btnEject);
+        btns.add(btnNew);
+        bar.add(cboSlots, BorderLayout.CENTER);
+        bar.add(btns, BorderLayout.EAST);
+        return bar;
+    }
+
+    private static JButton smallButton(String text) {
+        JButton b = new JButton(text);
+        b.setFocusPainted(false);
+        b.setFont(new Font("Arial", Font.BOLD, 12));
+        return b;
+    }
+
+    private void refreshSlots() {
+        String active = cardService.getActiveCardUid();
+        cboSlots.removeAllItems();
+        for (String uid : cardService.slotUids()) {
+            String ten = cardService.tenThe(uid);
+            String nhan = ten.equals(uid) ? uid : uid + "  [" + ten + "]";
+            cboSlots.addItem(uid.equals(active) ? nhan + "  (đang cắm)" : nhan);
+            if (uid.equals(active)) cboSlots.setSelectedIndex(cboSlots.getItemCount() - 1);
+        }
+        cardPanel.repaint();
     }
 
     private void onTapCard() {
@@ -143,7 +202,9 @@ public class MainBackendGui extends JFrame {
 
             g2.setColor(new Color(210, 225, 250));
             g2.setFont(new Font("Consolas", Font.BOLD, 16));
-            g2.drawString("UID: " + cardService.getActiveCardUid(), 26, 148);
+            String uid = cardService.getActiveCardUid();
+            g2.drawString(uid.isEmpty() ? "(chưa cắm thẻ)" : "UID: " + uid, 26, 148);
+
 
             g2.setColor(isError ? new Color(255, 80, 80) : (isFlashing ? new Color(60, 255, 150) : new Color(0, 190, 255)));
             g2.fillOval(26, h - 36, 11, 11);
