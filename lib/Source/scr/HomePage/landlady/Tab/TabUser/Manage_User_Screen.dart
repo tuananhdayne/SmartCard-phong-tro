@@ -1,6 +1,10 @@
 // Đường dẫn: lib/Source/scr/HomePage/landlady/Tab/TabUser/Manage_User_Screen.dart
 
+import 'dart:convert';
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:intl/intl.dart';
 import 'package:qlpt_frontend/Source/api/Manage_User/Manage_User_API.dart';
 import 'package:qlpt_frontend/Source/api/Manage_User/Manage_User_DTO.dart';
@@ -13,6 +17,7 @@ import 'package:qlpt_frontend/Source/perf/PerfMonitor.dart';
 import 'package:qlpt_frontend/Source/security/Security.dart';
 // TODO: Kiểm tra lại đường dẫn import file LoginScreen bên dưới xem đúng với project của bạn chưa
 import 'package:qlpt_frontend/Source/scr/Login/LoginScreen.dart';
+import 'TinhThanh.dart';
 
 class ManageUserScreen extends StatefulWidget {
   const ManageUserScreen({super.key});
@@ -213,102 +218,206 @@ class _ManageUserScreenState extends State<ManageUserScreen> {
     );
   }
 
+  /// Lỗi server trả dạng {"message": "..."} hoặc chuỗi thường => lấy câu thông báo dễ đọc.
+  String _errMsg(Object e) {
+    final s = e.toString().replaceAll("Exception: ", "");
+    try {
+      final j = jsonDecode(s);
+      if (j is Map && j['message'] != null) return j['message'].toString();
+    } catch (_) {}
+    return s;
+  }
+
+  /// Thêm / sửa khách. Thẻ thông minh cần: họ tên, ngày sinh, ảnh chân dung (+ phòng, hạn lấy từ hợp đồng).
+  /// Sửa khách đang có thẻ => server tự ghi lại thông tin + ảnh mới xuống thẻ.
   void _showUserDialog({ManageUserDTO? existingUser}) {
     final bool isEditMode = existingUser != null;
     final nameController = TextEditingController(text: existingUser?.fullName ?? '');
     final emailController = TextEditingController(text: existingUser?.email ?? '');
     final phoneController = TextEditingController(text: existingUser?.phoneNumber ?? '');
     final cccdController = TextEditingController(text: existingUser?.identityCard ?? '');
-
+    // Quê quán đã chọn đủ "Xã, Tỉnh" (null = chưa chọn đủ). Sửa khách: giữ giá trị cũ nếu không chọn lại.
+    String? queChon = existingUser?.hometown;
     final passwordController = TextEditingController();
+    DateTime? dob = existingUser?.dateOfBirth != null ? DateTime.tryParse(existingUser!.dateOfBirth!) : null;
+    Uint8List? photo; // ảnh mới chọn
+    final bool hadPhoto = existingUser?.hasPhoto == true;
+    final dobFmt = DateFormat('dd/MM/yyyy');
+
+    InputDecoration deco(String label, IconData icon) => InputDecoration(
+        labelText: label,
+        prefixIcon: Icon(icon, color: Colors.blueAccent),
+        border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)));
 
     showDialog(
       context: context,
-      builder: (context) {
-        return AlertDialog(
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-          title: Text(isEditMode ? "Sửa thông tin Khách" : "Thêm Khách mới", style: const TextStyle(color: Colors.blueAccent, fontWeight: FontWeight.bold)),
-          content: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                TextField(controller: nameController, decoration: InputDecoration(labelText: "Họ và tên", prefixIcon: const Icon(Icons.person, color: Colors.blueAccent), border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)))),
-                const SizedBox(height: 12),
-                TextField(controller: phoneController, keyboardType: TextInputType.phone, decoration: InputDecoration(labelText: "Số điện thoại", prefixIcon: const Icon(Icons.phone, color: Colors.blueAccent), border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)))),
-                const SizedBox(height: 12),
-                TextField(controller: cccdController, keyboardType: TextInputType.number, decoration: InputDecoration(labelText: "CCCD / CMND", prefixIcon: const Icon(Icons.badge, color: Colors.blueAccent), border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)))),
-                const SizedBox(height: 12),
-                TextField(
-                    controller: emailController,
-                    keyboardType: TextInputType.emailAddress,
-                    decoration: InputDecoration(labelText: "Email đăng nhập", prefixIcon: const Icon(Icons.email, color: Colors.blueAccent), border: OutlineInputBorder(borderRadius: BorderRadius.circular(12))),
-                    enabled: !isEditMode
-                ),
-                if (!isEditMode) ...[
-                  const SizedBox(height: 12),
-                  TextField(
-                    controller: passwordController,
-                    obscureText: true,
-                    decoration: InputDecoration(
-                      labelText: "Mật khẩu đăng nhập",
-                      prefixIcon: const Icon(Icons.lock, color: Colors.blueAccent),
-                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+      builder: (dialogContext) {
+        return StatefulBuilder(builder: (ctx, setLocal) {
+          Future<void> pickPhoto(ImageSource src) async {
+            final x = await ImagePicker().pickImage(source: src, maxWidth: 800, maxHeight: 800, imageQuality: 85);
+            if (x == null) return;
+            final bytes = await x.readAsBytes();
+            setLocal(() => photo = bytes);
+          }
+
+          Future<void> pickDob() async {
+            final now = DateTime.now();
+            final d = await showDatePicker(
+              context: ctx,
+              initialDate: dob ?? DateTime(now.year - 20, 1, 1),
+              firstDate: DateTime(1900),
+              lastDate: now.subtract(const Duration(days: 1)),
+              helpText: 'Chọn ngày sinh',
+            );
+            if (d != null) setLocal(() => dob = d);
+          }
+
+          return AlertDialog(
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+            title: Text(isEditMode ? "Sửa thông tin Khách" : "Thêm Khách mới",
+                style: const TextStyle(color: Colors.blueAccent, fontWeight: FontWeight.bold)),
+            content: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  // Ảnh chân dung (sẽ ghi lên thẻ)
+                  GestureDetector(
+                    onTap: () => pickPhoto(ImageSource.gallery),
+                    child: Container(
+                      width: 110,
+                      height: 130,
+                      decoration: BoxDecoration(
+                        color: Colors.blue.shade50,
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: photo != null || hadPhoto ? Colors.green : Colors.redAccent, width: 1.5),
+                      ),
+                      clipBehavior: Clip.antiAlias,
+                      child: photo != null
+                          ? Image.memory(photo!, fit: BoxFit.cover)
+                          : Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+                              Icon(hadPhoto ? Icons.verified_user : Icons.add_a_photo,
+                                  color: hadPhoto ? Colors.green : Colors.blueAccent, size: 34),
+                              const SizedBox(height: 6),
+                              Text(hadPhoto ? "Đã có ảnh\n(chạm để đổi)" : "Ảnh chân dung\n(bắt buộc)",
+                                  textAlign: TextAlign.center, style: const TextStyle(fontSize: 11)),
+                            ]),
                     ),
                   ),
+                  Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                    TextButton.icon(onPressed: () => pickPhoto(ImageSource.gallery), icon: const Icon(Icons.photo, size: 18), label: const Text("Thư viện")),
+                    TextButton.icon(onPressed: () => pickPhoto(ImageSource.camera), icon: const Icon(Icons.camera_alt, size: 18), label: const Text("Chụp")),
+                  ]),
+                  const SizedBox(height: 4),
+                  TextField(controller: nameController, decoration: deco("Họ và tên", Icons.person)),
+                  const SizedBox(height: 12),
+                  InkWell(
+                    onTap: pickDob,
+                    child: InputDecorator(
+                      decoration: deco("Ngày sinh (ghi lên thẻ)", Icons.cake),
+                      child: Text(dob == null ? "Chọn ngày sinh" : dobFmt.format(dob!),
+                          style: TextStyle(color: dob == null ? Colors.grey : Colors.black87)),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  TextField(controller: phoneController, keyboardType: TextInputType.phone, decoration: deco("Số điện thoại", Icons.phone)),
+                  const SizedBox(height: 12),
+                  TextField(controller: cccdController, keyboardType: TextInputType.number, decoration: deco("CCCD / CMND", Icons.badge)),
+                  const SizedBox(height: 12),
+                  // Quê quán: Tỉnh / Thành phố -> Xã / Phường, lấy từ API hành chính (xem TinhThanh.dart)
+                  QueQuanPicker(
+                    giaTriBanDau: existingUser?.hometown,
+                    onChanged: (v) => queChon = v,
+                  ),
+                  const SizedBox(height: 12),
+                  TextField(
+                      controller: emailController,
+                      keyboardType: TextInputType.emailAddress,
+                      decoration: deco("Email đăng nhập", Icons.email),
+                      enabled: !isEditMode),
+                  if (!isEditMode) ...[
+                    const SizedBox(height: 12),
+                    TextField(controller: passwordController, obscureText: true, decoration: deco("Mật khẩu đăng nhập", Icons.lock)),
+                  ],
+                  if (isEditMode) ...[
+                    const SizedBox(height: 10),
+                    Text("Nếu khách đang có thẻ, thông tin + ảnh mới sẽ được ghi lại xuống thẻ.",
+                        style: TextStyle(fontSize: 12, color: Colors.grey.shade600)),
+                  ],
                 ],
-              ],
+              ),
             ),
-          ),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(context), child: const Text("Hủy", style: TextStyle(color: Colors.grey))),
-            ElevatedButton(
-              style: ElevatedButton.styleFrom(backgroundColor: Colors.blueAccent, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8))),
-              onPressed: () async {
-                if (nameController.text.trim().isEmpty || emailController.text.trim().isEmpty || phoneController.text.trim().isEmpty) {
-                  _showSnackBar("Vui lòng điền đầy đủ các thông tin bắt buộc!", Colors.red);
-                  return;
-                }
-
-                if (!isEditMode && passwordController.text.trim().isEmpty) {
-                  _showSnackBar("Vui lòng nhập mật khẩu cho tài khoản mới!", Colors.red);
-                  return;
-                }
-
-                Navigator.pop(context);
-
-                try {
-                  if (isEditMode) {
-                    ManageUserDTO userDTO = ManageUserDTO(
-                      id: existingUser.id,
-                      fullName: nameController.text.trim(),
-                      email: emailController.text.trim(),
-                      phoneNumber: phoneController.text.trim(),
-                      identityCard: cccdController.text.trim(),
-                      role: existingUser.role ?? 'TENANT',
-                      status: existingUser.status ?? 'ACTIVE',
-                    );
-                    await ManageUserAPI.updateUser(existingUser.id!, userDTO);
-                    _showSnackBar("Cập nhật thành công!", Colors.green);
-                  } else {
-                    RegisterRequest request = RegisterRequest(
-                      email: emailController.text.trim(),
-                      password: passwordController.text.trim(),
-                      fullName: nameController.text.trim(),
-                      phoneNumber: phoneController.text.trim(),
-                      identityNumber: cccdController.text.trim(),
-                    );
-                    await RegisterAPI.registerUser(request);
-                    _showSnackBar("Thêm khách mới thành công!", Colors.green);
+            actions: [
+              TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text("Hủy", style: TextStyle(color: Colors.grey))),
+              ElevatedButton(
+                style: ElevatedButton.styleFrom(backgroundColor: Colors.blueAccent, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8))),
+                onPressed: () async {
+                  if (nameController.text.trim().isEmpty || emailController.text.trim().isEmpty || phoneController.text.trim().isEmpty) {
+                    _showSnackBar("Vui lòng điền đầy đủ các thông tin bắt buộc!", Colors.red);
+                    return;
                   }
-                  _fetchUsers();
-                } catch (e) {
-                  _showSnackBar("Lỗi: ${e.toString().replaceAll("Exception: ", "")}", Colors.red);
-                }
-              },
-              child: Text(isEditMode ? "CẬP NHẬT" : "LƯU TÀI KHOẢN", style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
-            ),
-          ],
-        );
+                  if (queChon == null || queChon!.trim().isEmpty) {
+                    _showSnackBar("Vui lòng chọn quê quán: tỉnh / thành và xã / phường (được ghi lên thẻ)", Colors.red);
+                    return;
+                  }
+                  if (dob == null) {
+                    _showSnackBar("Vui lòng chọn ngày sinh (thông tin này được ghi lên thẻ)", Colors.red);
+                    return;
+                  }
+                  if (!isEditMode && photo == null) {
+                    _showSnackBar("Vui lòng chọn ảnh chân dung (ảnh này được ghi lên thẻ)", Colors.red);
+                    return;
+                  }
+                  if (!isEditMode && passwordController.text.trim().isEmpty) {
+                    _showSnackBar("Vui lòng nhập mật khẩu cho tài khoản mới!", Colors.red);
+                    return;
+                  }
+
+                  Navigator.pop(dialogContext);
+                  final dobStr = DateFormat('yyyy-MM-dd').format(dob!);
+                  final photoB64 = photo == null ? null : base64Encode(photo!);
+
+                  try {
+                    if (isEditMode) {
+                      ManageUserDTO userDTO = ManageUserDTO(
+                        id: existingUser.id,
+                        fullName: nameController.text.trim(),
+                        email: emailController.text.trim(),
+                        phoneNumber: phoneController.text.trim(),
+                        identityCard: cccdController.text.trim(),
+                        role: existingUser.role ?? 'TENANT',
+                        status: existingUser.status ?? 'ACTIVE',
+                        dateOfBirth: dobStr,
+                        hometown: queChon!.trim(),
+                        photoBase64: photoB64,
+                      );
+                      final saved = await ManageUserAPI.updateUser(existingUser.id!, userDTO);
+                      _showSnackBar(saved.cardSyncMessage == null
+                          ? "Cập nhật thành công!"
+                          : "Cập nhật thành công – Thẻ: ${saved.cardSyncMessage}", Colors.green);
+                    } else {
+                      RegisterRequest request = RegisterRequest(
+                        email: emailController.text.trim(),
+                        password: passwordController.text.trim(),
+                        fullName: nameController.text.trim(),
+                        phoneNumber: phoneController.text.trim(),
+                        identityNumber: cccdController.text.trim(),
+                        dateOfBirth: dobStr,
+                        hometown: queChon!.trim(),
+                        photoBase64: photoB64!,
+                      );
+                      await RegisterAPI.registerUser(request);
+                      _showSnackBar("Thêm khách mới thành công!", Colors.green);
+                    }
+                    _fetchUsers();
+                  } catch (e) {
+                    _showSnackBar("Lỗi: ${_errMsg(e)}", Colors.red);
+                  }
+                },
+                child: Text(isEditMode ? "CẬP NHẬT" : "LƯU TÀI KHOẢN", style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+              ),
+            ],
+          );
+        });
       },
     );
   }
@@ -363,6 +472,7 @@ class _ManageUserScreenState extends State<ManageUserScreen> {
                     _buildDetailRow(Icons.phone, "Số điện thoại", user.phoneNumber ?? "Chưa có"),
                     _buildDetailRow(Icons.email, "Email", user.email ?? "Chưa có"),
                     _buildDetailRow(Icons.badge, "CCCD / CMND", user.identityCard ?? "Chưa cập nhật"),
+                    _buildDetailRow(Icons.home_work, "Quê quán", user.hometown ?? "Chưa cập nhật"),
                     const SizedBox(height: 16),
 
                     if (hasRooms)

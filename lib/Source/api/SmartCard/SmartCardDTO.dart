@@ -38,8 +38,10 @@ class SmartCardItem {
   final int infoVersion;
   final int? previousOwnerId;
   final DateTime? ownerChangedAt;
-  final int? lastKnownBalance;
+  final int? lastKnownBalance; // đơn vị chip = 1.000đ; null khi thẻ KHÔNG cắm trong cây
+  final bool inReader;          // thẻ đang cắm trong cây – chỉ khi đó mới xem được số dư
   final DateTime? lastSeenAt;
+  final bool chipSyncPending; // hồ sơ người thuê đã đổi nhưng chip chưa được ghi lại
 
   const SmartCardItem({
     required this.id,
@@ -60,6 +62,8 @@ class SmartCardItem {
     this.ownerChangedAt,
     this.lastKnownBalance,
     this.lastSeenAt,
+    this.inReader = false,
+    this.chipSyncPending = false,
   });
 
   /// Cache key gắn version: đổi ảnh => key mới => app tự tải ảnh mới, version cũ bị xóa.
@@ -88,7 +92,9 @@ class SmartCardItem {
         previousOwnerId: _int(j['previousOwnerId']),
         ownerChangedAt: _date(j['ownerChangedAt']),
         lastKnownBalance: _int(j['lastKnownBalance']),
+        inReader: j['inReader'] == true,
         lastSeenAt: _date(j['lastSeenAt']),
+        chipSyncPending: j['chipSyncPending'] == true,
       );
 
   SmartCardItem copyWith({String? status, int? lastKnownBalance, SmartCardItem? from}) {
@@ -111,7 +117,9 @@ class SmartCardItem {
       previousOwnerId: s.previousOwnerId,
       ownerChangedAt: s.ownerChangedAt,
       lastKnownBalance: lastKnownBalance ?? s.lastKnownBalance,
+      inReader: lastKnownBalance != null || s.inReader,
       lastSeenAt: s.lastSeenAt,
+      chipSyncPending: s.chipSyncPending,
     );
   }
 }
@@ -124,7 +132,11 @@ class SmartCardDetail {
   final DateTime? photoUpdatedAt;
   final DateTime? photoPurgedAt;
 
-  const SmartCardDetail({required this.card, this.tenantEmail, this.dateOfBirth, this.issuedDate, this.photoUpdatedAt, this.photoPurgedAt});
+  /// PIN ngẫu nhiên vừa ghi xuống chip – chỉ có trong response cấp thẻ (hiện 1 lần, server không lưu).
+  final String? initialPin;
+
+  const SmartCardDetail({required this.card, this.tenantEmail, this.dateOfBirth, this.issuedDate, this.photoUpdatedAt,
+      this.photoPurgedAt, this.initialPin});
 
   factory SmartCardDetail.fromJson(Map<String, dynamic> j) => SmartCardDetail(
         card: SmartCardItem.fromJson(Map<String, dynamic>.from(j['card'] as Map)),
@@ -133,16 +145,20 @@ class SmartCardDetail {
         issuedDate: _date(j['issuedDate']),
         photoUpdatedAt: _date(j['photoUpdatedAt']),
         photoPurgedAt: _date(j['photoPurgedAt']),
+        initialPin: j['initialPin']?.toString(),
       );
 }
 
 class CardReadResult {
   final String? holderName, dateOfBirth, issuedDate, expiryDate, roomNumber, photoBase64;
+  // Thêm: CCCD, SĐT, khu trọ, quê quán, tủ bưu kiện
+  final String? identityNumber, phoneNumber, propertyName, hometown, lockerNumbers, tenantEmail;
   final int? balance, pinTriesRemaining;
   final bool matchesServer;
 
   const CardReadResult({this.holderName, this.dateOfBirth, this.issuedDate, this.expiryDate, this.roomNumber,
-      this.photoBase64, this.balance, this.pinTriesRemaining, this.matchesServer = false});
+      this.photoBase64, this.balance, this.pinTriesRemaining, this.matchesServer = false,
+      this.identityNumber, this.phoneNumber, this.propertyName, this.hometown, this.lockerNumbers, this.tenantEmail});
 
   factory CardReadResult.fromJson(Map<String, dynamic> j) => CardReadResult(
         holderName: j['holderName'],
@@ -150,6 +166,12 @@ class CardReadResult {
         issuedDate: j['issuedDate'],
         expiryDate: j['expiryDate'],
         roomNumber: j['roomNumber'],
+        identityNumber: j['identityNumber'],
+        phoneNumber: j['phoneNumber'],
+        propertyName: j['propertyName'],
+        hometown: j['hometown'],
+        lockerNumbers: j['lockerNumbers'],
+        tenantEmail: j['tenantEmail'],
         photoBase64: j['photoBase64'],
         balance: _int(j['balance']),
         pinTriesRemaining: _int(j['pinTriesRemaining']),
@@ -214,7 +236,10 @@ class PendingOtp {
       this.source, this.roomNumber, required this.secondsLeft});
 
   bool get isCredit => type == 'CREDIT';
-  String get typeLabel => isCredit ? 'Nạp tiền' : 'Thanh toán';
+
+  /// Mã chủ trọ cần để đặt lại PIN thẻ (đọc cho chủ trọ nhập).
+  bool get isPinReset => type == 'PIN_RESET';
+  String get typeLabel => isPinReset ? 'Đặt lại PIN thẻ' : isCredit ? 'Nạp tiền' : 'Thanh toán';
 
   factory PendingOtp.fromJson(Map<String, dynamic> j) => PendingOtp(
         requestId: j['requestId']?.toString() ?? '',
@@ -263,6 +288,7 @@ class CardLogItem {
   static const Map<String, String> actionLabels = {
     'DOOR_IN': 'Vào cổng',
     'DOOR_OUT': 'Ra cổng',
+    'GATE_OPEN': 'Mở cổng',
     'LOCKER_OPEN': 'Mở tủ bưu kiện',
     'ITEM_BORROW': 'Mượn vật dụng',
     'ITEM_RETURN': 'Trả vật dụng',
@@ -307,4 +333,72 @@ class CardApiException implements Exception {
   @override
   String toString() =>
       pinTriesRemaining == null ? message : '$message\n(Còn $pinTriesRemaining lần thử – sai 5 lần thẻ sẽ bị khóa)';
+}
+
+/// Phòng có hợp đồng hiệu lực => cấp thẻ 1 chạm (dữ liệu lấy từ hồ sơ người thuê).
+class IssueCandidate {
+  final int roomId;
+  final String? roomNumber;
+  final int? propertyId;
+  final String? propertyName;
+  final int tenantId;
+  final String? fullName;
+  final String? email;
+  final String? phoneNumber;
+  final String? identityNumber; // CCCD
+  final String? hometown;       // quê quán
+  final String? lockerNumbers;  // tủ bưu kiện được giao
+  final DateTime? dateOfBirth;
+  final DateTime? issuedDate;
+  final DateTime? expiryDate;
+  final bool hasPhoto;
+  final int? currentCardId;
+  final String? currentCardStatus;
+  final List<String> missing; // rỗng = đủ thông tin để cấp
+
+  const IssueCandidate({
+    required this.roomId,
+    this.roomNumber,
+    this.propertyId,
+    this.propertyName,
+    required this.tenantId,
+    this.fullName,
+    this.email,
+    this.phoneNumber,
+    this.identityNumber,
+    this.hometown,
+    this.lockerNumbers,
+    this.dateOfBirth,
+    this.issuedDate,
+    this.expiryDate,
+    this.hasPhoto = false,
+    this.currentCardId,
+    this.currentCardStatus,
+    this.missing = const [],
+  });
+
+  bool get ready => missing.isEmpty;
+
+  static DateTime? _d(dynamic v) => v == null ? null : DateTime.tryParse(v.toString());
+
+  factory IssueCandidate.fromJson(Map<String, dynamic> j) => IssueCandidate(
+        roomId: (j['roomId'] as num).toInt(),
+        roomNumber: j['roomNumber'] as String?,
+        propertyId: (j['propertyId'] as num?)?.toInt(),
+        propertyName: j['propertyName'] as String?,
+        tenantId: (j['tenantId'] as num).toInt(),
+        fullName: j['fullName'] as String?,
+        email: j['email'] as String?,
+        phoneNumber: j['phoneNumber'] as String?,
+        identityNumber: j['identityNumber'] as String?,
+        hometown: j['hometown'] as String?,
+        lockerNumbers: j['lockerNumbers'] as String?,
+        dateOfBirth: _d(j['dateOfBirth']),
+        issuedDate: _d(j['issuedDate']),
+        expiryDate: _d(j['expiryDate']),
+        hasPhoto: j['hasPhoto'] == true,
+        currentCardId: (j['currentCardId'] as num?)?.toInt(),
+        currentCardStatus: j['currentCardStatus'] as String?,
+        missing: ((j['missing'] as List?) ?? const []).map((e) => e.toString()).toList(),
+      );
 }

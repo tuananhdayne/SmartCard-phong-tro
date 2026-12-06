@@ -29,6 +29,13 @@ class CardDialogs {
     return b.toString();
   }
 
+  /// Số tiền trên chip (đơn vị 1.000đ) -> "1.500.000đ".
+  static String vnd(int? donViChip) => donViChip == null ? '—' : '${money(donViChip * 1000)}đ';
+
+  /// Số dư thẻ: nằm trong chip => chỉ hiện khi thẻ đang cắm trong cây.
+  static String balance(int? donViChip, bool inReader) =>
+      inReader && donViChip != null ? vnd(donViChip) : 'Cắm thẻ vào cây để xem';
+
   static Color statusColor(String status) => switch (status) {
         'ACTIVE' => Colors.green,
         'LOCKED' => Colors.orange,
@@ -62,6 +69,31 @@ class CardDialogs {
         context: context,
         barrierDismissible: false,
         builder: (_) => _OtpDialog(title: title, message: message, expiresInSeconds: expiresInSeconds, needPin: needPin),
+      );
+
+  /// Hiện PIN ngẫu nhiên đúng 1 lần (server không lưu PIN, đóng hộp thoại là không xem lại được).
+  static Future<void> showPinOnce(BuildContext context, String pin, {required String title, String? holder}) =>
+      showDialog<void>(
+        context: context,
+        barrierDismissible: false,
+        builder: (ctx) => AlertDialog(
+          title: Text(title),
+          content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(holder == null ? 'PIN của thẻ:' : 'PIN thẻ của $holder:'),
+            const SizedBox(height: 8),
+            Center(
+              child: SelectableText(pin,
+                  key: const ValueKey('initial-pin'),
+                  style: const TextStyle(fontSize: 34, fontWeight: FontWeight.bold, letterSpacing: 6, fontFamily: 'monospace')),
+            ),
+            const SizedBox(height: 8),
+            const Text('• PIN chỉ hiện 1 lần – server KHÔNG lưu PIN (chỉ lưu bản băm để xác minh khi quên PIN).\n'
+                '• Đưa trực tiếp cho người thuê và nhắc họ đổi sang PIN riêng ở máy quẹt.\n'
+                '• Người thuê nên giữ PIN này: quên PIN thì tự đặt lại bằng PIN ban đầu + CCCD + ngày sinh.',
+                style: TextStyle(fontSize: 12, color: Colors.grey)),
+          ]),
+          actions: [FilledButton(onPressed: () => Navigator.pop(ctx), child: const Text('Đã đưa PIN cho người thuê'))],
+        ),
       );
 
   static Future<bool> confirm(BuildContext context, String title, String message) async {
@@ -197,14 +229,19 @@ class _AmountDialogState extends State<_AmountDialog> {
     super.dispose();
   }
 
+  /// Nhập VND (tự chèn dấu chấm: 100.100.000). Chip lưu theo đơn vị 1.000đ => phải chia hết cho 1.000.
   void _submit() {
-    final v = int.tryParse(_amount.text) ?? 0;
-    if (v < 1 || v > 30000) {
-      setState(() => _error = 'Số tiền từ 1 đến 30.000');
+    final vnd = int.tryParse(_amount.text.replaceAll('.', '')) ?? 0;
+    if (vnd < 1000 || vnd > 30000000) {
+      setState(() => _error = 'Số tiền từ 1.000đ đến 30.000.000đ');
+      return;
+    }
+    if (vnd % 1000 != 0) {
+      setState(() => _error = 'Số tiền phải tròn nghìn (VD 150.000)');
       return;
     }
     final note = _note.text.trim();
-    Navigator.pop(context, (amount: v, note: note.isEmpty ? null : note));
+    Navigator.pop(context, (amount: vnd ~/ 1000, note: note.isEmpty ? null : note));
   }
 
   @override
@@ -212,13 +249,20 @@ class _AmountDialogState extends State<_AmountDialog> {
         title: Text(widget.title),
         content: SingleChildScrollView(
           child: Column(mainAxisSize: MainAxisSize.min, children: [
-            _DigitsField(
+            TextField(
               controller: _amount,
-              label: 'Số tiền (1 - 30.000)',
-              icon: Icons.payments,
-              maxLength: 5,
               autofocus: true,
-              errorText: _error,
+              keyboardType: TextInputType.number,
+              inputFormatters: [FilteringTextInputFormatter.digitsOnly, _ThousandsFormatter()],
+              onChanged: (_) => setState(() {}),
+              decoration: InputDecoration(
+                labelText: 'Số tiền nạp (VND)',
+                hintText: 'VD 500.000',
+                prefixIcon: const Icon(Icons.payments),
+                suffixText: 'đ',
+                errorText: _error,
+                helperText: 'Tối đa 30.000.000đ, tròn nghìn',
+              ),
             ),
             TextField(
               controller: _note,
@@ -235,6 +279,18 @@ class _AmountDialogState extends State<_AmountDialog> {
           FilledButton(onPressed: _submit, child: const Text('Gửi mã OTP')),
         ],
       );
+}
+
+/// Chèn dấu chấm hàng nghìn khi gõ: 100100000 -> 100.100.000 (giới hạn 8 chữ số).
+class _ThousandsFormatter extends TextInputFormatter {
+  @override
+  TextEditingValue formatEditUpdate(TextEditingValue oldValue, TextEditingValue newValue) {
+    var digits = newValue.text.replaceAll('.', '');
+    if (digits.length > 8) return oldValue;
+    digits = digits.replaceFirst(RegExp(r'^0+(?=\d)'), '');
+    final s = digits.isEmpty ? '' : CardDialogs.money(int.parse(digits));
+    return TextEditingValue(text: s, selection: TextSelection.collapsed(offset: s.length));
+  }
 }
 
 class _OtpDialog extends StatefulWidget {

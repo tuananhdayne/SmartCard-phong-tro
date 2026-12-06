@@ -1,96 +1,105 @@
 // Đường dẫn: lib/Source/perf/real/RestartBench.dart
 //
 // ============================================================================================
-//  BÀI ĐO TRỰC QUAN NHẤT: TẮT HẲN APP RỒI BẬT LẠI
+//  BỘ CHẠY ĐO: TẮT HẲN APP -> BẬT LẠI -> ĐO TRÊN DỮ LIỆU THẬT
 // ============================================================================================
 //
-// Mô phỏng đúng việc người dùng vuốt tắt app rồi bấm icon mở lại:
-//   1. Bấm nút: app lưu "kế hoạch đo" (màn nào, chế độ nào, thời điểm bấm) vào SharedPreferences.
-//   2. App TỰ TẮT HẲN: process bị kill (MainActivity.kt -> RestartActivity.kt), mọi RAM / cache trong bộ nhớ mất hết.
-//   3. Android mở lại app từ đầu. Người xem thấy app biến mất rồi hiện lại.
-//   4. main() đọc kế hoạch, bật/tắt các kỹ thuật tối ưu theo chế độ, app tự vào màn cần đo
-//      (dùng token đăng nhập đã lưu), ghi:
-//        - Bật lại app tới khung hình đầu (ms)
-//        - Từ lúc bấm tới khi THẤY DỮ LIỆU trên màn hình (ms)  <- con số trực quan nhất
-//        - FPS / khung hình đứng / RAM khi tự cuộn
-//   5. Lưu kết quả, rồi tự tắt/bật cho lượt kế tiếp. Hết kế hoạch thì mở màn biểu đồ so sánh.
+// MỌI lần đo đều bắt đầu bằng 1 tiến trình app MỚI (RAM sạch, Flutter engine khởi động lại từ đầu),
+// giống người dùng vuốt tắt app rồi bấm icon. Có 2 cách ra lệnh, đo y hệt nhau:
 //
-// Những gì CÒN sau khi tắt app (giống người dùng thật): ảnh trên đĩa (cache 3 tháng) và database phụ SQLite
-// (ETag). Đó chính là lợi ích của bản tối ưu khi mở lại app. Bản chưa tối ưu không dùng các bộ nhớ này.
+//  A. Tool trên PC (tools/real_bench.ps1, run_frontend.bat mục 3) – CÁCH CHÍNH:
+//     PC chạy `am force-stop` (tắt hẳn app), rồi `am start ... --es bench_action run --es bench_screen ...`.
+//     App đọc lệnh trong main() (MethodChannel "launchBench"), đo 1 lượt, in kết quả ra logcat:
+//        [BENCH] {"id":..,"ok":true,...}   hoặc   [BENCH] {"id":..,"ok":false,"reason":".."}
+//     PC đọc logcat, tắt app, chạy lượt kế. Lệnh phụ: bench_action=reset_results | clear_local | report.
+//  B. Nút trong app (Hiệu năng & Demo > Đo trên app thật): app lưu kế hoạch vào SharedPreferences rồi tự kill
+//     process (RestartActivity) và tự bật lại cho từng lượt.
+//
+// ĐỒNG HỒ: tính từ lúc Android TẠO PROCESS mới (Process.getStartUptimeMillis), không phải đồng hồ Dart:
+//   - bootMs = process mới -> khung hình đầu tiên vẽ xong
+//   - openMs = process mới -> danh sách có DỮ LIỆU THẬT trên màn hình (con số chính)
+//
+// Mỗi loại dữ liệu chạy 3 tình huống, lặp N lần (mặc định 3), thứ tự đảo luân phiên giữa các lần lặp:
+//   - CHƯA tối ưu
+//   - ĐÃ tối ưu · lần đầu: xóa SQLite + ảnh lưu trên máy TRƯỚC khi bật app (như vừa cài app)
+//   - ĐÃ tối ưu · mở lại app: dữ liệu đã lưu từ lượt trước (như người dùng mở app lần 2)
 
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:qlpt_frontend/Source/api/SyncedApi.dart';
+import 'package:qlpt_frontend/Source/cache/MediaCachePolicy.dart';
 import 'package:qlpt_frontend/Source/scr/HomePage/landlady/landladyScreen.dart';
+import 'package:qlpt_frontend/Source/security/Security.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../NetCounter.dart';
 import '../PerfFlags.dart';
 import '../PerfMonitor.dart';
 import 'RealBench.dart';
 import 'RealCompareScreen.dart';
 
+/// 1 lượt đo.
+class BenchStep {
+  final String screen;
+  final bool optimized;
+  final BenchScenario scenario;
+  final int rep;
+
+  const BenchStep(this.screen, this.optimized, this.scenario, this.rep);
+
+  BenchMode get mode => optimized ? BenchMode.after : BenchMode.before;
+
+  /// rep 0 = lượt LÀM NÓNG (server + máy vừa khởi động), chạy đủ nhưng KHÔNG tính vào kết quả.
+  bool get warmup => rep == 0;
+
+  String get label =>
+      '${realScreenById(screen)?.name ?? screen} – ${mode.label}${scenario == BenchScenario.none ? '' : ' · ${scenario.label}'} – '
+      '${warmup ? 'làm nóng (không tính)' : 'lần $rep'}';
+
+  Map<String, dynamic> toJson() => {'screen': screen, 'optimized': optimized, 'scenario': scenario.name, 'rep': rep};
+
+  factory BenchStep.fromJson(Map j) => BenchStep(j['screen'] as String, j['optimized'] == true,
+      BenchScenario.values.byName(j['scenario'] as String? ?? 'none'), (j['rep'] as num?)?.toInt() ?? 1);
+
+  /// Kế hoạch chuẩn: mỗi lần lặp, mỗi loại dữ liệu 3 lượt. Lần lặp lẻ: CHƯA -> lần đầu -> mở lại;
+  /// lần lặp chẵn: lần đầu -> mở lại -> CHƯA (để không chế độ nào luôn bị đo ngay sau 1 lượt nặng).
+  /// "mở lại" luôn đứng ngay sau "lần đầu" của cùng loại dữ liệu -> chắc chắn có dữ liệu đã lưu.
+  /// Trước khi đo: mỗi loại dữ liệu 1 lượt làm nóng mỗi chế độ (lượt đầu tiên sau khi cài app / bật server
+  /// luôn chậm bất thường; không làm nóng thì chế độ nào chạy đầu sẽ bị thiệt).
+  static List<BenchStep> plan(List<String> screens, int reps) => [
+        for (final s in screens) ...[BenchStep(s, false, BenchScenario.none, 0), BenchStep(s, true, BenchScenario.cold, 0)],
+        for (var r = 1; r <= reps; r++)
+          for (final s in screens)
+            ...(r.isOdd
+                ? [BenchStep(s, false, BenchScenario.none, r), BenchStep(s, true, BenchScenario.cold, r), BenchStep(s, true, BenchScenario.warm, r)]
+                : [BenchStep(s, true, BenchScenario.cold, r), BenchStep(s, true, BenchScenario.warm, r), BenchStep(s, false, BenchScenario.none, r)]),
+      ];
+}
+
 class RestartBench {
-  static const _planKey = 'real_bench_restart_plan_v1';
+  static const _planKey = 'real_bench_restart_plan_v2';
   static const _channel = MethodChannel('qlpt/app');
 
-  /// Khoảng chờ cố định sau khi kill app cũ (RestartActivity.SETTLE_MS) -> trừ ra khỏi số đo.
-  static const _settleMs = 1500;
-
-  /// Kế hoạch đang chạy (null = không có). Đọc trong prepareBoot().
+  /// Kế hoạch đang chạy (null = không đo).
   static Map<String, dynamic>? _plan;
 
-  /// true khi lần mở app này là do bài đo khởi động lại.
+  /// Lượt được ra lệnh từ PC (A): đo xong chỉ in kết quả, PC tự tắt app.
+  static String? _hostId;
+
   static bool get active => _plan != null;
 
   // ------------------------------------------------------------------------------------------
-  // BẮT ĐẦU
+  // BẮT ĐẦU TỪ NÚT TRONG APP (B)
   // ------------------------------------------------------------------------------------------
 
-  /// Đo tự động: mỗi màn 2 lượt tắt/bật app (CHƯA và ĐÃ tối ưu, thứ tự đảo luân phiên giữa các màn).
-  /// Trước đó mở mỗi màn 1 lần ở bản tối ưu (không tính điểm) để máy có dữ liệu cục bộ như người dùng thật đã dùng app.
-  static Future<void> startAuto(NavigatorState nav, List<RealScreen> screens, {int scrollSeconds = 8}) async {
-    await RealBench.clear(); // lượt đo mới: ẩn toàn bộ kết quả cũ, chỉ hiện kết quả của lượt này
-    final saved = {for (final f in PerfFlags.optimizations) f: f.value};
-    try {
-      for (final f in PerfFlags.optimizations) {
-        f.notifier.value = true;
-      }
-      for (final s in screens) {
-        RealBench.status.value = 'Chuẩn bị: mở "${s.name}" 1 lần (không tính điểm)...';
-        final key = GlobalKey();
-        final route = MaterialPageRoute<void>(builder: (_) => KeyedSubtree(key: key, child: s.build()));
-        unawaited(nav.push(route));
-        try {
-          await RealBench.waitForContent(key, timeout: const Duration(seconds: 120));
-          await Future<void>.delayed(const Duration(milliseconds: 1500)); // đợi lưu SQLite xong
-        } catch (_) {
-        } finally {
-          if (route.isActive) nav.removeRoute(route);
-        }
-      }
-    } finally {
-      for (final e in saved.entries) {
-        e.key.notifier.value = e.value;
-      }
-    }
-    // Đảo thứ tự luân phiên (màn 1: CHƯA rồi ĐÃ, màn 2: ĐÃ rồi CHƯA...) để không chế độ nào luôn bị đo
-    // ngay sau một lượt nặng -> so sánh công bằng.
-    await _startPlan([
-      for (var i = 0; i < screens.length; i++)
-        for (final optimized in i.isEven ? const [false, true] : const [true, false])
-          {'screen': screens[i].id, 'optimized': optimized},
-    ], scrollSeconds);
-  }
-
-  /// Đo thủ công 1 lượt: tắt/bật app rồi mở [screen] ở chế độ [optimized].
-  static Future<void> startOne(RealScreen screen, bool optimized, {int scrollSeconds = 8}) =>
-      _startPlan([{'screen': screen.id, 'optimized': optimized}], scrollSeconds);
-
-  static Future<void> _startPlan(List<Map<String, dynamic>> steps, int scrollSeconds) async {
-    _plan = {'steps': steps, 'index': 0, 'scroll': scrollSeconds};
+  static Future<void> start(List<String> screens, {int reps = 3, int scrollSeconds = 8}) async {
+    RealBench.resetCancel();
+    await RealBench.clear(screens); // chỉ thay kết quả của các loại dữ liệu đang đo lại
+    _plan = {'steps': [for (final s in BenchStep.plan(screens, reps)) s.toJson()], 'index': 0, 'scroll': scrollSeconds};
     await _restartNow();
   }
 
@@ -101,20 +110,18 @@ class RestartBench {
     RealBench.status.value = null;
   }
 
-  /// Lưu kế hoạch + thời điểm bấm rồi tắt hẳn app (Android sẽ mở lại).
+  /// Chuẩn bị cho lượt kế (xóa dữ liệu máy nếu là "lần đầu"), lưu kế hoạch rồi tắt hẳn app.
   static Future<void> _restartNow() async {
     final plan = _plan!;
     final steps = plan['steps'] as List;
-    final step = steps[plan['index'] as int] as Map;
-    final screen = _screen(step['screen'] as String);
-    final mode = step['optimized'] == true ? BenchMode.after : BenchMode.before;
+    final step = BenchStep.fromJson(steps[plan['index'] as int] as Map);
     for (var i = 3; i > 0; i--) {
-      RealBench.status.value =
-          'Lượt ${plan['index'] + 1}/${steps.length}: ${screen.name} – ${mode.label}\nTẮT APP sau $i giây, app sẽ tự bật lại...';
+      RealBench.status.value = 'Lượt ${plan['index'] + 1}/${steps.length}: ${step.label}\nTẮT APP sau $i giây, app sẽ tự bật lại...';
       await Future<void>.delayed(const Duration(seconds: 1));
       if (_plan == null) return; // đã hủy
     }
-    plan['tapAt'] = DateTime.now().millisecondsSinceEpoch;
+    if (step.scenario == BenchScenario.cold) await clearLocal();
+    plan['savedAt'] = DateTime.now().millisecondsSinceEpoch;
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(_planKey, jsonEncode(plan));
     try {
@@ -125,106 +132,242 @@ class RestartBench {
     }
   }
 
-  static RealScreen _screen(String id) => realScreens.firstWhere((s) => s.id == id, orElse: () => realScreens.first);
+  /// Xóa mọi dữ liệu app tự lưu trên máy (database phụ SQLite + ảnh cache) – KHÔNG xóa phiên đăng nhập.
+  static Future<void> clearLocal() async {
+    await SyncedApi.clear();
+    await MediaCachePolicy.clearAll();
+    PaintingBinding.instance.imageCache
+      ..clear()
+      ..clearLiveImages();
+  }
 
   // ------------------------------------------------------------------------------------------
   // SAU KHI APP BẬT LẠI
   // ------------------------------------------------------------------------------------------
 
-  /// Gọi trong main() SAU PerfFlags.load(), TRƯỚC runApp(): bật/tắt kỹ thuật theo lượt đo.
-  /// Chỉ đổi tạm (notifier), không ghi đè cài đặt đã lưu của người dùng.
+  static void _log(Map<String, dynamic> m) => debugPrint('[BENCH] ${jsonEncode(m)}');
+
+  /// Gọi trong main() SAU PerfFlags.load() + RealBench.init(), TRƯỚC runApp().
   static Future<void> prepareBoot() async {
     try {
-      final prefs = await SharedPreferences.getInstance();
-      final raw = prefs.getString(_planKey);
-      if (raw == null) return;
-      final plan = Map<String, dynamic>.from(jsonDecode(raw) as Map);
-      final steps = plan['steps'] as List;
-      if ((plan['index'] as int) >= steps.length || plan['tapAt'] == null) {
-        await prefs.remove(_planKey);
-        return;
+      // A. Lệnh từ PC
+      final launch = await _channel.invokeMapMethod<String, dynamic>('launchBench');
+      if (launch != null && launch['bench_action'] != null) {
+        final action = launch['bench_action'].toString();
+        final id = launch['bench_id']?.toString() ?? action;
+        switch (action) {
+          case 'reset_results':
+            await RealBench.clear();
+            _log({'id': id, 'done': action});
+            return;
+          case 'clear_local':
+            await clearLocal();
+            _log({'id': id, 'done': action});
+            return;
+          case 'report':
+            for (final line in RealBench.markdown().split('\n')) {
+              debugPrint('[REAL] $line');
+            }
+            _log({'id': id, 'done': action});
+            return;
+          case 'run':
+            final step = BenchStep(
+              launch['bench_screen']?.toString() ?? '',
+              launch['bench_opt']?.toString() == 'true',
+              BenchScenario.values.byName(launch['bench_scenario']?.toString() ?? 'none'),
+              int.tryParse(launch['bench_rep']?.toString() ?? '') ?? 1,
+            );
+            _hostId = id;
+            _plan = {
+              'steps': [step.toJson()],
+              'index': 0,
+              'scroll': int.tryParse(launch['bench_scroll']?.toString() ?? '') ?? 8,
+            };
+        }
       }
-      // Kế hoạch quá cũ (vd app bị tắt giữa chừng hôm trước) -> bỏ
-      if (DateTime.now().millisecondsSinceEpoch - (plan['tapAt'] as int) > 120000) {
-        await prefs.remove(_planKey);
-        return;
+      // B. Kế hoạch do nút trong app lưu lại
+      if (_plan == null) {
+        final prefs = await SharedPreferences.getInstance();
+        final raw = prefs.getString(_planKey);
+        if (raw == null) return;
+        final plan = Map<String, dynamic>.from(jsonDecode(raw) as Map);
+        final fresh = DateTime.now().millisecondsSinceEpoch - ((plan['savedAt'] as int?) ?? 0) < 120000;
+        if (!fresh || (plan['index'] as int) >= (plan['steps'] as List).length) {
+          await prefs.remove(_planKey); // kế hoạch cũ (app bị tắt giữa chừng hôm trước) -> bỏ
+          return;
+        }
+        _plan = plan;
       }
-      _plan = plan;
-      final optimized = (steps[plan['index'] as int] as Map)['optimized'] == true;
+      final step = BenchStep.fromJson((_plan!['steps'] as List)[_plan!['index'] as int] as Map);
       for (final f in PerfFlags.optimizations) {
-        f.notifier.value = optimized;
+        f.notifier.value = step.optimized; // chỉ đổi tạm, không ghi đè cài đặt đã lưu
       }
       PerfFlags.showOverlay.notifier.value = true; // hiện bảng FPS/RAM cho người xem
-    } catch (_) {}
+    } catch (e) {
+      debugPrint('[BENCH] prepareBoot lỗi: $e');
+    }
   }
 
-  /// Gọi ngay sau runApp(): đợi khung hình đầu, mở màn cần đo, đo và lưu, rồi chuyển lượt kế.
+  static Future<int?> _processAgeMs() async {
+    try {
+      return await _channel.invokeMethod<int>('processAgeMs');
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Gọi ngay sau runApp(): đợi khung hình đầu, mở màn cần đo, đo, kiểm tra hợp lệ, lưu, rồi chuyển lượt kế.
   static Future<void> resumeAfterBoot() async {
     final plan = _plan;
     if (plan == null) return;
     await WidgetsBinding.instance.endOfFrame; // khung hình đầu tiên đã vẽ
-    final tapAt = (plan['tapAt'] as int) + _settleMs; // bỏ khoảng chờ cố định khi khởi động lại
-    final bootMs = DateTime.now().millisecondsSinceEpoch - tapAt;
+    final bootMs = await _processAgeMs() ?? -1;
 
     final steps = plan['steps'] as List;
     final index = plan['index'] as int;
-    final step = steps[index] as Map;
-    final screen = _screen(step['screen'] as String);
-    final mode = step['optimized'] == true ? BenchMode.after : BenchMode.before;
+    final step = BenchStep.fromJson(steps[index] as Map);
+    final screen = realScreenById(step.screen);
     final scrollSeconds = plan['scroll'] as int? ?? 8;
-    final title = 'Lượt ${index + 1}/${steps.length}: ${screen.name} – ${mode.label}';
+    final title = _hostId != null ? 'PC đo: ${step.label}' : 'Lượt ${index + 1}/${steps.length}: ${step.label}';
 
     NavigatorState? nav;
     while ((nav = PerfMonitor.navigatorKey.currentState) == null) {
       await Future<void>.delayed(const Duration(milliseconds: 10));
     }
 
-    SyncedApi.stats.reset();
-    PerfCounters.itemBuilds = 0;
-    RealBench.externalRecording = true; // kết quả lưu ở dưới, không để bộ ghi thủ công lưu thêm bản "Ghi tự do"
-    PerfMonitor.instance.startRecording('${screen.name} [${mode.label}] tắt/bật app');
-    RealBench.status.value = '$title\nApp đã bật lại sau $bootMs ms, đang tải dữ liệu...';
-    final key = GlobalKey();
-    final route = MaterialPageRoute<void>(builder: (_) => KeyedSubtree(key: key, child: screen.build()));
-    unawaited(nav!.push(route));
-    int? openMs;
-    try {
-      final pos = await RealBench.waitForContent(key, timeout: const Duration(seconds: 150));
-      openMs = DateTime.now().millisecondsSinceEpoch - tapAt;
-      RealBench.status.value = '$title\nTHẤY DỮ LIỆU sau $openMs ms (tính từ lúc tắt app). Đang tự cuộn ${scrollSeconds}s...';
-      await Future<void>.delayed(const Duration(milliseconds: 600));
-      await RealBench.autoScroll(pos, Duration(seconds: scrollSeconds));
-      await Future<void>.delayed(const Duration(milliseconds: 1100));
-    } catch (e) {
-      RealBench.status.value = '$title\nLỗi: $e';
-      await Future<void>.delayed(const Duration(seconds: 3));
-    }
-    final report = PerfMonitor.instance.stopRecording();
-    RealBench.externalRecording = false;
-    if (report != null && openMs != null) {
-      await RealBench.add(BenchRun.fromReport(report,
-          screen: '${screen.name} · tắt/bật app', auto: true, openMs: openMs, bootMs: bootMs, mode: mode, totals: true),
-          session: steps.length > 1);
+    String? reason;
+    BenchRun? run;
+    if (screen == null) {
+      reason = 'Không có loại dữ liệu "${step.screen}"';
+    } else if ((await Security.getToken() ?? '').isEmpty) {
+      reason = 'Chưa đăng nhập: mở app, đăng nhập tài khoản CHỦ TRỌ 1 lần rồi đo lại';
+    } else if (bootMs < 0) {
+      reason = 'Máy không cho đọc thời điểm tạo process (cần Android 7+)';
     }
 
+    if (reason == null) {
+      await NetCounter.reset();
+      PerfCounters.itemBuilds = 0;
+      PerfMonitor.instance.startRecording('${screen!.name} [${step.mode.label}] tắt/bật app');
+      RealBench.status.value = '$title\nApp vừa bật lại (khung hình đầu sau $bootMs ms), đang tải dữ liệu thật...';
+      final key = GlobalKey();
+      final route = MaterialPageRoute<void>(builder: (_) => KeyedSubtree(key: key, child: screen.build()));
+      unawaited(nav!.push(route));
+      int? openMs;
+      PerfReport? loadReport;
+      PerfReport? scrollReport;
+      int openBuilds = 0, scrollBuilds = 0, updateBuilds = -1;
+      double updateMs = -1;
+      try {
+        final pos = await RealBench.waitForContent(key, timeout: const Duration(seconds: 150));
+        openMs = await _processAgeMs();
+        RealBench.status.value = '$title\nTHẤY DỮ LIỆU sau $openMs ms (tính từ lúc bật app). Đang tự cuộn ${scrollSeconds}s...';
+        await Future<void>.delayed(const Duration(milliseconds: 600));
+        // Tách 2 pha: pha TẢI (bật app -> thấy dữ liệu) và pha CUỘN (cùng số giây cho cả 2 chế độ).
+        // FPS / giật / RAM trung bình chỉ tính ở pha cuộn: nếu tính cả pha tải thì vòng xoay loading
+        // (rất nhẹ, ~60 FPS) của bản tải chậm sẽ kéo FPS trung bình lên -> so sánh không công bằng.
+        loadReport = PerfMonitor.instance.stopRecording();
+        openBuilds = PerfCounters.itemBuilds;
+        PerfMonitor.instance.startRecording('${screen.name} [${step.mode.label}] cuộn');
+        await RealBench.autoScroll(pos, Duration(seconds: scrollSeconds));
+        scrollReport = PerfMonitor.instance.stopRecording();
+        scrollBuilds = PerfCounters.itemBuilds - openBuilds;
+        // Pha 3 (ngoài số đo cuộn): dữ liệu 1 dòng đổi -> bao nhiêu dòng phải build lại, mất bao lâu tới khi vẽ xong
+        final touch = PerfCounters.updateOneItem;
+        if (touch != null) {
+          await Future<void>.delayed(const Duration(milliseconds: 300));
+          final before = PerfCounters.rowBuilds;
+          final sw = Stopwatch()..start();
+          touch();
+          await WidgetsBinding.instance.endOfFrame;
+          sw.stop();
+          updateBuilds = PerfCounters.rowBuilds - before;
+          updateMs = sw.elapsedMicroseconds / 1000;
+        }
+        // Dừng ghi NGAY khi hết cuộn (cửa sổ cuối dở dang được tính đúng theo thời gian thực có cuộn).
+        // Trước đây đợi thêm 1,1s đứng yên -> mẫu cuối chỉ có vài khung hình -> "FPS thấp nhất" sai, nhảy lung tung.
+      } catch (e) {
+        reason = e.toString().replaceAll('TimeoutException: ', '');
+      }
+      final report = scrollReport ?? PerfMonitor.instance.stopRecording();
+      // Việc ghi SQLite đã hoãn tới lúc rảnh: đợi ghi xong (NGOÀI thời gian đo) để lượt "mở lại app" có dữ liệu
+      await SyncedApi.flushPending();
+      final bytes = await NetCounter.bytesSinceReset();
+      if (reason == null) {
+        if (NetCounter.requests == 0) {
+          reason = 'Không có request nào tới server trong lượt đo (không phải dữ liệu từ server)';
+        } else if (report == null || report.samples.length < 3) {
+          reason = 'Quá ít mẫu FPS/RAM';
+        } else if (report.avgFps <= 0) {
+          reason = 'Không ghi được khung hình nào khi cuộn';
+        }
+      }
+      if (reason == null) {
+        run = BenchRun(
+          screen: screen.id,
+          mode: step.mode,
+          scenario: step.scenario,
+          rep: step.rep,
+          at: DateTime.now(),
+          build: PerfFlags.buildLabel,
+          bootMs: bootMs,
+          openMs: openMs!,
+          avgFps: report!.avgFps,
+          minFps: report.minFps,
+          jankPct: report.jankPercent,
+          worstMs: report.worstMs,
+          avgRss: report.avgRss,
+          maxRss: math.max(report.maxRss, loadReport?.maxRss ?? 0),
+          maxImageMb: math.max(report.maxImageMb, loadReport?.maxImageMb ?? 0),
+          netKb: bytes / 1024,
+          netRequests: NetCounter.requests,
+          itemBuilds: openBuilds,
+          scrollBuilds: scrollBuilds,
+          updateBuilds: updateBuilds,
+          updateMs: updateMs,
+          loadJankPct: loadReport?.jankPercent ?? 0,
+          seconds: report.duration.inSeconds,
+          fpsSeries: [for (final s in report.samples) s.fps],
+          rssSeries: [for (final s in report.samples) s.rssMb < 0 ? 0 : s.rssMb],
+          imageSeries: [for (final s in report.samples) s.imageCacheMb],
+        );
+      }
+    }
+
+    if (step.warmup) {
+      _log({'id': _hostId ?? '$index', 'ok': run != null, 'warmup': true, if (run != null) 'openMs': run.openMs, if (reason != null) 'reason': reason});
+      RealBench.status.value = '$title\nLượt làm nóng xong (không tính).';
+    } else if (run != null) {
+      await RealBench.add(run);
+      final j = run.toJson()..removeWhere((k, _) => k == 'fps' || k == 'rss' || k == 'img');
+      _log({'id': _hostId ?? '$index', 'ok': true, ...j});
+      RealBench.status.value = '$title\nXONG: thấy dữ liệu sau ${run.openMs} ms, FPS ${run.avgFps.round()}, RAM max ${run.maxRss.round()} MB';
+    } else {
+      await RealBench.reject(RejectedRun(step.screen, step.label, reason!, DateTime.now()));
+      _log({'id': _hostId ?? '$index', 'ok': false, 'reason': reason, 'label': step.label});
+      RealBench.status.value = '$title\nLOẠI lượt này: $reason';
+      await Future<void>.delayed(const Duration(seconds: 2));
+    }
+
+    if (_hostId != null) return; // PC sẽ tắt app và ra lệnh lượt kế
     if (_plan == null) return; // người dùng bấm Hủy trong lúc đo
     plan['index'] = index + 1;
-    if (index + 1 < steps.length) {
+    if (index + 1 < steps.length && !RealBench.cancelled) {
       await _restartNow();
       return;
     }
-    // Hết kế hoạch: trả công tắc về cài đặt đã lưu, mở màn chính + màn biểu đồ
+    // Hết kế hoạch: trả công tắc về cài đặt đã lưu, mở màn chính + màn kết quả
     await cancel();
-    await PerfFlags.restoreSaved(); // tắt bảng FPS, trả công tắc về như trước khi đo
+    await PerfFlags.restoreSaved();
     for (final line in RealBench.markdown().split('\n')) {
       debugPrint('[REAL] $line'); // xem bằng: adb logcat | findstr REAL
     }
-    nav.pushAndRemoveUntil(MaterialPageRoute<void>(builder: (_) => const LandladyScreen()), (_) => false);
+    nav!.pushAndRemoveUntil(MaterialPageRoute<void>(builder: (_) => const LandladyScreen()), (_) => false);
     unawaited(nav.push(MaterialPageRoute<void>(builder: (_) => const RealCompareScreen())));
   }
 }
 
-/// Dải thông báo trên cùng màn hình khi đang đo (tự động / tắt-bật app), có nút Hủy.
+/// Dải thông báo dưới màn hình khi đang đo, có nút Hủy.
 class BenchBanner extends StatelessWidget {
   final Widget child;
 

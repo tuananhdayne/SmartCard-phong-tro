@@ -41,6 +41,11 @@ class _SmartCardDetailScreenState extends State<SmartCardDetailScreen> {
   Object? _error;
   int _historyToken = 0; // tăng -> 2 khối "gần đây" tải lại
 
+  /// Dữ liệu đọc từ CHIP sau khi người thuê nhập PIN. null = đang ẨN (chỉ hiện họ tên + UID).
+  CardReadResult? _chip;
+  Uint8List? _chipImg;
+  bool get _an => _chip == null;
+
   int get _id => widget.item.value.id;
 
   @override
@@ -81,31 +86,28 @@ class _SmartCardDetailScreenState extends State<SmartCardDetailScreen> {
     }
   }
 
-  // ============================ RA VÀO / TỦ ĐỒ (PIN) ============================
-  Future<void> _swipe(String action) async {
-    final label = CardLogItem.actionLabels[action] ?? action;
-    final pin = await CardDialogs.askPin(context, title: label, message: 'Người thuê nhập PIN của thẻ để xác nhận "$label".');
-    if (pin == null || !mounted) return;
-    final r = await _run(() => SmartCardAPI.swipe(_id, action, pin));
-    if (r == null || !mounted) return;
-    final tries = r.pinTriesRemaining;
-    final suffix = !r.granted && tries != null ? ' (còn $tries lần thử PIN)' : '';
-    CardDialogs.toast(context, '${r.granted ? '✔ Cho phép' : '✘ Từ chối'}: ${r.message}$suffix', error: !r.granted);
-    setState(() => _historyToken++);
-  }
+  /// Mọi thao tác THAY ĐỔI thẻ của chủ trọ đều cần người thuê nhập PIN (chip tự kiểm).
+  Future<String?> _tenantPin(String viec) => CardDialogs.askPin(context,
+      title: 'Người thuê nhập PIN', message: 'Cần PIN của người thuê để $viec (thẻ phải đang cắm ở đầu đọc).');
 
-  // ============================ VÍ (OTP) ============================
-  Future<void> _wallet(bool credit) async {
-    final title = credit ? 'Nạp tiền vào thẻ' : 'Thanh toán bằng thẻ';
+  // ============================ VÍ: CHỦ TRỌ CHỈ ĐƯỢC NẠP (chỉ cần OTP người thuê) ============================
+  Future<void> _wallet() async {
+    const title = 'Nạp tiền vào thẻ';
     final input = await CardDialogs.askAmount(context, title: title);
     if (input == null || !mounted) return;
+    // Thao tác nhạy cảm: hỏi lại cho chắc trước khi gửi OTP
+    final c = widget.item.value;
+    final ok = await CardDialogs.confirm(context, 'Xác nhận nạp tiền',
+        'Bạn có chắc chắn nạp ${CardDialogs.vnd(input.amount)} vào thẻ của ${c.holderName ?? 'người thuê'}'
+        '${c.roomNumber == null ? '' : ' (phòng ${c.roomNumber})'}?\n\nSố tiền: ${CardDialogs.vnd(input.amount)}');
+    if (!ok || !mounted) return;
 
     // 1) Server gửi mã OTP tới điện thoại người thuê
-    final ticket = await _run(() => SmartCardAPI.walletOtp(_id, credit ? 'CREDIT' : 'DEBIT', input.amount));
+    final ticket = await _run(() => SmartCardAPI.walletOtp(_id, 'CREDIT', input.amount));
     if (ticket == null || !mounted) return;
     final expiresAt = DateTime.now().add(Duration(seconds: ticket.expiresInSeconds));
 
-    // 2) Nhập OTP (+PIN khi thanh toán). Sai mã / sai PIN -> nhập lại với CÙNG mã cho tới khi hết hạn.
+    // 2) Nhập OTP (không cần PIN). Sai mã -> nhập lại với CÙNG mã cho tới khi hết hạn.
     String? lastError;
     while (mounted) {
       final left = expiresAt.difference(DateTime.now()).inSeconds;
@@ -114,20 +116,17 @@ class _SmartCardDetailScreenState extends State<SmartCardDetailScreen> {
         return;
       }
       final where = ticket.pushSent ? 'điện thoại' : 'app (mục Thẻ của tôi)';
-      final msg = StringBuffer('${credit ? 'Nạp' : 'Thanh toán'} ${CardDialogs.money(ticket.amount)} – '
+      final msg = StringBuffer('Nạp ${CardDialogs.vnd(ticket.amount)} – '
           '${ticket.holderName ?? 'người thuê'}${ticket.roomNumber == null ? '' : ' (phòng ${ticket.roomNumber})'}.\n'
           'Mã 6 số đã gửi tới $where của người thuê.');
       if (lastError != null) msg.write('\n\n⚠ $lastError');
       final code = await CardDialogs.askOtp(context,
-          title: title, message: msg.toString(), expiresInSeconds: left, needPin: !credit);
+          title: title, message: msg.toString(), expiresInSeconds: left, needPin: false); // Nạp chỉ cần OTP người thuê
       if (code == null || !mounted) return;
 
       try {
         final r = await _run(
-          () => credit
-              ? SmartCardAPI.credit(_id, ticket.amount, requestId: ticket.requestId, otp: code.otp, description: input.note)
-              : SmartCardAPI.debit(_id, ticket.amount, code.pin!,
-                  requestId: ticket.requestId, otp: code.otp, description: input.note),
+          () => SmartCardAPI.credit(_id, ticket.amount, requestId: ticket.requestId, otp: code.otp, description: input.note),
           rethrowError: true,
         );
         if (r == null || !mounted) return;
@@ -135,8 +134,8 @@ class _SmartCardDetailScreenState extends State<SmartCardDetailScreen> {
         setState(() => _historyToken++);
         CardDialogs.toast(
           context,
-          '${credit ? 'Đã nạp' : 'Đã thanh toán'} ${CardDialogs.money(ticket.amount)} • Số dư ${CardDialogs.money(r.balance)}'
-          '${r.macValid ? '' : ' – MAC KHÔNG hợp lệ!'}',
+          'Đã nạp ${CardDialogs.vnd(ticket.amount)} • Số dư ${CardDialogs.vnd(r.balance)}'
+          '${r.macValid ? '' : ' – chữ ký chip KHÔNG hợp lệ!'}',
           error: !r.macValid,
         );
         return;
@@ -166,53 +165,56 @@ class _SmartCardDetailScreenState extends State<SmartCardDetailScreen> {
         img = null; // dữ liệu ảnh hỏng không làm sập dialog
       }
     }
-    showDialog(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Row(children: [
-          Icon(r.matchesServer ? Icons.verified : Icons.warning_amber, color: r.matchesServer ? Colors.green : Colors.orange),
-          const SizedBox(width: 8),
-          const Expanded(child: Text('Dữ liệu trên chip')),
-        ]),
-        content: SingleChildScrollView(
-          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-            if (img != null)
-              Center(
-                child: Image.memory(img, width: 96, height: 96, fit: BoxFit.cover,
-                    cacheWidth: (96 * MediaQuery.devicePixelRatioOf(ctx)).round(), gaplessPlayback: true,
-                    errorBuilder: (_, _, _) => const Icon(Icons.broken_image, size: 48)),
-              ),
-            const SizedBox(height: 8),
-            Text('Họ tên: ${r.holderName ?? '—'}'),
-            Text('Ngày sinh: ${r.dateOfBirth ?? '—'}'),
-            Text('Ngày đăng ký: ${r.issuedDate ?? '—'}'),
-            Text('Hạn sử dụng: ${r.expiryDate ?? '—'}'),
-            Text('Phòng: ${r.roomNumber ?? '—'}'),
-            Text('Số dư: ${CardDialogs.money(r.balance)}'),
-            if (r.pinTriesRemaining != null) Text('PIN còn: ${r.pinTriesRemaining} lần thử'),
-            const SizedBox(height: 8),
-            Text(r.matchesServer ? 'Khớp với dữ liệu server' : 'KHÔNG khớp với server – nên ghi lại thông tin',
-                style: TextStyle(color: r.matchesServer ? Colors.green : Colors.orange, fontWeight: FontWeight.w600)),
-          ]),
-        ),
-        actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Đóng'))],
-      ),
-    );
+    setState(() {
+      _chip = r;
+      _chipImg = img;
+    });
+    CardDialogs.toast(context,
+        r.matchesServer ? 'Đã đọc chip – dữ liệu khớp server' : 'Đã đọc chip – KHÔNG khớp server, nên ghi lại xuống thẻ',
+        error: !r.matchesServer);
   }
 
-  Future<void> _pin(bool reset) async {
-    final ok = await CardDialogs.confirm(context, reset ? 'Đặt lại PIN' : 'Mở khóa PIN',
-        reset ? 'PIN sẽ về mặc định và số lần thử được đặt lại. Tiếp tục?' : 'Mở khóa PIN cho thẻ đang cắm ở đầu đọc?');
+  /// Người thuê quên PIN: server gửi mã về app người thuê -> người thuê đọc mã -> chủ trọ nhập
+  /// -> server sinh PIN ngẫu nhiên mới, ghi xuống chip (lệnh có chữ ký), hiện 1 lần.
+  Future<void> _resetPin() async {
+    final ok = await CardDialogs.confirm(context, 'Đặt lại PIN',
+        'Server sẽ gửi mã xác nhận về app của người thuê. Người thuê đọc mã cho bạn nhập để đặt PIN mới. Tiếp tục?');
     if (!ok || !mounted) return;
-    await _run(() => reset ? SmartCardAPI.resetPin(_id) : SmartCardAPI.unblockPin(_id),
-        success: reset ? 'Đã đặt lại PIN' : 'Đã mở khóa PIN');
+    final t = await _run(() => SmartCardAPI.resetPinRequest(_id));
+    if (t == null || !mounted) return;
+    while (mounted) {
+      final r = await CardDialogs.askOtp(context,
+          title: 'Mã đặt lại PIN',
+          message: t.pushSent
+              ? 'Đã gửi mã tới điện thoại người thuê. Nhập mã người thuê đọc cho bạn.'
+              : 'Người thuê mở app (Thẻ của tôi) để xem mã, rồi đọc cho bạn nhập.',
+          expiresInSeconds: t.expiresInSeconds);
+      if (r == null || !mounted) return;
+      String? err;
+      String? pin;
+      try {
+        pin = await SmartCardAPI.resetPinConfirm(_id, t.requestId, r.otp);
+      } catch (e) {
+        err = e.toString();
+      }
+      if (!mounted) return;
+      if (pin != null) {
+        await CardDialogs.showPinOnce(context, pin, title: 'PIN mới của thẻ', holder: _detail?.card.holderName);
+        return;
+      }
+      CardDialogs.toast(context, err ?? 'Lỗi', error: true);
+      if (err != null && (err.contains('hết hạn') || err.contains('quá'))) return;
+    }
   }
 
   Future<void> _changePhoto() async {
     final x = await ImagePicker().pickImage(source: ImageSource.gallery, maxWidth: 800, imageQuality: 80);
     if (x == null || !mounted) return;
     final bytes = await x.readAsBytes();
-    final d = await _run(() => SmartCardAPI.updatePhoto(_id, bytes), success: 'Đã cập nhật ảnh (server + chip)');
+    if (!mounted) return;
+    final pin = await _tenantPin('đổi ảnh trên thẻ');
+    if (pin == null || !mounted) return;
+    final d = await _run(() => SmartCardAPI.updatePhoto(_id, bytes, pin), success: 'Đã cập nhật ảnh (server + chip)');
     if (d == null || !mounted) return;
     widget.item.value = d.card; // photoVersion tăng -> cacheKey mới
     setState(() => _detail = d);
@@ -226,8 +228,20 @@ class _SmartCardDetailScreenState extends State<SmartCardDetailScreen> {
       builder: (_) => _EditInfoDialog(name: d.card.holderName ?? '', dob: d.dateOfBirth, exp: d.card.expiryDate),
     );
     if (r == null || !mounted) return;
-    final res = await _run(() => SmartCardAPI.updateInfo(_id, holderName: r.name, dateOfBirth: r.dob, expiryDate: r.exp),
+    final pin = await _tenantPin('sửa thông tin trên thẻ');
+    if (pin == null || !mounted) return;
+    final res = await _run(() => SmartCardAPI.updateInfo(_id, pin: pin, holderName: r.name, dateOfBirth: r.dob, expiryDate: r.exp),
         success: 'Đã cập nhật thông tin');
+    if (res == null || !mounted) return;
+    widget.item.value = res.card;
+    setState(() => _detail = res);
+  }
+
+  /// Ghi lại họ tên / ngày sinh / ảnh trong hồ sơ người thuê xuống chip (thẻ đang cắm ở đầu đọc).
+  Future<void> _sync() async {
+    final pin = await _tenantPin('ghi hồ sơ mới xuống thẻ');
+    if (pin == null || !mounted) return;
+    final res = await _run(() => SmartCardAPI.syncCard(_id, pin), success: 'Đã ghi lại hồ sơ người thuê xuống thẻ');
     if (res == null || !mounted) return;
     widget.item.value = res.card;
     setState(() => _detail = res);
@@ -238,6 +252,18 @@ class _SmartCardDetailScreenState extends State<SmartCardDetailScreen> {
         !await CardDialogs.confirm(context, 'Thu hồi thẻ', 'Thẻ sẽ không dùng được nữa. Tiếp tục?')) {
       return;
     }
+    if (!mounted) return;
+    // Khóa / mở khóa / thu hồi: chủ trọ tự quyết, KHÔNG cần PIN người thuê.
+    if (status == 'ACTIVE') {
+      // PIN trên chip (nếu bị khóa do nhập sai) tự gỡ khóa lần tới cắm vào cây
+      if (!await CardDialogs.confirm(context, 'Mở khóa thẻ', 'Mở khóa thẻ này? Người thuê dùng lại được ngay.')) return;
+    } else if (status == 'LOCKED') {
+      if (!await CardDialogs.confirm(context, 'Khóa thẻ',
+          'Khóa thẻ này? Thẻ không dùng được ở cây quẹt; chip bị khóa luôn lần tới cắm vào cây.')) {
+        return;
+      }
+    }
+    if (!mounted) return;
     final r = await _run(() => SmartCardAPI.setStatus(_id, status), success: 'Đã đổi trạng thái');
     if (r != null) widget.item.value = r;
   }
@@ -258,11 +284,15 @@ class _SmartCardDetailScreenState extends State<SmartCardDetailScreen> {
           PopupMenuButton<String>(
             tooltip: 'Trạng thái thẻ',
             onSelected: _setStatus,
-            itemBuilder: (_) => const [
-              PopupMenuItem(value: 'ACTIVE', child: Text('Kích hoạt')),
-              PopupMenuItem(value: 'LOCKED', child: Text('Khóa thẻ')),
-              PopupMenuItem(value: 'REVOKED', child: Text('Thu hồi thẻ')),
-            ],
+            // Chỉ bật thao tác hợp lệ với trạng thái hiện tại
+            itemBuilder: (_) {
+              final st = widget.item.value.status;
+              return [
+                PopupMenuItem(value: 'ACTIVE', enabled: st == 'LOCKED', child: const Text('Mở khóa (kích hoạt lại)')),
+                PopupMenuItem(value: 'LOCKED', enabled: st == 'ACTIVE', child: const Text('Khóa thẻ')),
+                PopupMenuItem(value: 'REVOKED', enabled: st != 'REVOKED', child: const Text('Thu hồi thẻ')),
+              ];
+            },
           ),
         ],
       ),
@@ -301,10 +331,13 @@ class _SmartCardDetailScreenState extends State<SmartCardDetailScreen> {
             children: [
               ResidentCardView(
                 card: c,
-                dateOfBirth: _detail?.dateOfBirth,
+                an: _an, // chưa đọc chip + PIN: chỉ họ tên + UID
+                chip: _chip, // đã đọc chip: hiện toàn bộ theo dữ liệu chip
+                anhChip: _chipImg,
+                dateOfBirth: _an ? null : _detail?.dateOfBirth,
                 photoCacheKey: c.photoCacheKey,
                 photoGroup: c.photoGroup,
-                onChangePhoto: c.isRevoked ? null : _changePhoto,
+                onChangePhoto: c.isRevoked || _an ? null : _changePhoto,
               ),
               if (!usable)
                 _notice(c.isRevoked
@@ -313,64 +346,87 @@ class _SmartCardDetailScreenState extends State<SmartCardDetailScreen> {
                         ? 'Thẻ đã hết hạn – sửa "Hạn sử dụng" để dùng tiếp.'
                         : 'Thẻ đang khóa – mở khóa ở menu ⋮ để dùng.'),
               const SizedBox(height: 16),
-              _section('Ra vào & tủ đồ', 'Chỉ cần PIN của thẻ – dùng được cả khi người thuê không mang điện thoại', [
-                GridView.count(
-                  crossAxisCount: 3,
-                  shrinkWrap: true,
-                  physics: const NeverScrollableScrollPhysics(),
-                  mainAxisSpacing: 8,
-                  crossAxisSpacing: 8,
-                  childAspectRatio: 1.15,
-                  children: [
-                    for (final e in CardLogItem.actionLabels.entries)
-                      CardActionButton(
-                        icon: _actionIcon(e.key),
-                        label: e.value,
-                        color: Colors.indigo,
-                        onTap: usable ? () => _swipe(e.key) : null,
-                      ),
-                  ],
+              _notice('Mở cổng, tủ bưu kiện, mượn/trả đồ và thanh toán chỉ NGƯỜI THUÊ tự làm ở máy quẹt '
+                  '(thẻ + PIN + mã chung). Chủ trọ: nạp tiền (OTP người thuê), khóa / mở / thu hồi thẻ, đặt lại PIN; '
+                  'xem thông tin hay sửa thông tin trên thẻ cần người thuê nhập PIN.'),
+              const SizedBox(height: 8),
+              _section('Ví trên thẻ', 'Nạp tiền: chỉ cần mã OTP gửi về điện thoại người thuê', [
+                CardActionButton(
+                  icon: Icons.add_card,
+                  label: 'Nạp tiền cho người thuê',
+                  color: Colors.green,
+                  onTap: usable ? _wallet : null,
                 ),
               ]),
-              _section('Ví trên thẻ', 'Mỗi giao dịch cần mã OTP gửi về điện thoại người thuê', [
-                Row(children: [
-                  Expanded(
-                    child: CardActionButton(
-                      icon: Icons.add_card,
-                      label: 'Nạp tiền',
-                      color: Colors.green,
-                      onTap: usable ? () => _wallet(true) : null,
-                    ),
+              _section('Chip & PIN', 'Thẻ phải đang cắm ở đầu đọc • thao tác ghi thẻ cần PIN người thuê', [
+                if (c.chipSyncPending)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: Text('⚠ Hồ sơ người thuê đã đổi nhưng chưa ghi được xuống thẻ – bấm "Ghi lại xuống thẻ".',
+                        style: TextStyle(color: Colors.orange.shade800)),
                   ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: CardActionButton(
-                      icon: Icons.point_of_sale,
-                      label: 'Thanh toán',
-                      color: Colors.deepOrange,
-                      onTap: usable ? () => _wallet(false) : null,
-                    ),
-                  ),
-                ]),
-              ]),
-              _section('Chip & PIN', 'Thẻ phải đang cắm ở đầu đọc', [
                 Wrap(spacing: 8, runSpacing: 8, children: [
+                  _btn(Icons.sync, 'Ghi lại xuống thẻ', c.isRevoked ? null : _sync),
                   _btn(Icons.memory, 'Đọc chip', c.isRevoked ? null : _readChip),
-                  _btn(Icons.lock_open, 'Mở khóa PIN', c.isRevoked ? null : () => _pin(false)),
-                  _btn(Icons.restart_alt, 'Đặt lại PIN', c.isRevoked ? null : () => _pin(true)),
+                  _btn(Icons.restart_alt, 'Đặt lại PIN (mã từ app người thuê)', c.isRevoked ? null : _resetPin),
                 ]),
               ]),
-              _section('Thông tin', null, [
-                _row('Email', _detail?.tenantEmail),
-                _row('Ngày sinh', CardDialogs.date(_detail?.dateOfBirth)),
-                _row('Phòng', '${c.roomNumber ?? '—'} • ${c.propertyName ?? ''}'),
-                _row('Ngày cấp', CardDialogs.date(_detail?.issuedDate)),
-                _row('Hạn sử dụng', '${CardDialogs.date(c.expiryDate)}${c.expired ? ' (hết hạn)' : ''}'),
-                _row('Lần dùng cuối', CardDialogs.dateTime(c.lastSeenAt)),
-                _row('Card UID', c.cardUid),
-                _row('Phiên bản', 'info v${c.infoVersion} • ảnh v${c.photoVersion}'),
-                if (!c.photoAvailable && _detail?.photoPurgedAt != null) _row('Ảnh', 'Đã hết hạn lưu trữ trên server'),
-              ], trailing: IconButton(icon: const Icon(Icons.edit), onPressed: c.isRevoked ? null : _editInfo)),
+              if (_an)
+                _section('Thông tin', 'Đang ẩn – bấm "Đọc chip", người thuê nhập PIN để xem đầy đủ', [
+                  _row('Họ tên', c.holderName),
+                  _row('Card UID', c.cardUid),
+                  const SizedBox(height: 8),
+                  FilledButton.icon(
+                    onPressed: c.isRevoked ? null : _readChip,
+                    icon: const Icon(Icons.lock_open),
+                    label: const Text('Đọc chip + PIN để xem'),
+                  ),
+                ])
+              else
+                _section('Thông tin (đọc từ chip)', _chip!.matchesServer ? 'Khớp với dữ liệu server' : '⚠ KHÔNG khớp server – nên "Ghi lại xuống thẻ"', [
+                  if (_chipImg != null)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 8),
+                      child: Row(children: [
+                        ClipRRect(
+                          borderRadius: BorderRadius.circular(8),
+                          child: Image.memory(_chipImg!, width: 72, height: 90, fit: BoxFit.cover, gaplessPlayback: true,
+                              errorBuilder: (_, _, _) => const Icon(Icons.broken_image, size: 40)),
+                        ),
+                        const SizedBox(width: 10),
+                        const Expanded(child: Text('Ảnh lưu trong chip', style: TextStyle(color: Colors.grey))),
+                      ]),
+                    ),
+                  _row('Họ tên', _chip!.holderName),
+                  _row('Ngày sinh', _chip!.dateOfBirth),
+                  _row('Số CCCD', _chip!.identityNumber),
+                  _row('Số điện thoại', _chip!.phoneNumber),
+                  _row('Quê quán', _chip!.hometown),
+                  _row('Khu trọ', _chip!.propertyName),
+                  _row('Phòng', _chip!.roomNumber),
+                  _row('Tủ bưu kiện', _chip!.lockerNumbers ?? 'Chưa được giao'),
+                  _row('Ngày đăng ký', _chip!.issuedDate),
+                  _row('Hạn sử dụng', '${_chip!.expiryDate ?? '—'}${c.expired ? ' (hết hạn)' : ''}'),
+                  _row('Số dư', CardDialogs.vnd(_chip!.balance)),
+                  if (_chip!.pinTriesRemaining != null) _row('PIN còn', '${_chip!.pinTriesRemaining} lần thử'),
+                  const Divider(),
+                  _row('Email', _chip!.tenantEmail),
+                  _row('Lần dùng cuối', CardDialogs.dateTime(c.lastSeenAt)),
+                  _row('Card UID', c.cardUid),
+                  _row('Phiên bản', 'info v${c.infoVersion} • ảnh v${c.photoVersion}'),
+                  if (!c.photoAvailable && _detail?.photoPurgedAt != null) _row('Ảnh', 'Đã hết hạn lưu trữ trên server'),
+                ], trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+                  IconButton(tooltip: 'Sửa thông tin', icon: const Icon(Icons.edit), onPressed: c.isRevoked ? null : _editInfo),
+                  IconButton(
+                    tooltip: 'Ẩn lại',
+                    icon: const Icon(Icons.visibility_off),
+                    onPressed: () => setState(() {
+                      _chip = null;
+                      _chipImg = null;
+                    }),
+                  ),
+                ])),
+              if (!_an) ...[
               RecentPreview<CardTransactionItem>(
                 title: 'Giao dịch gần đây',
                 icon: Icons.receipt_long,
@@ -387,21 +443,13 @@ class _SmartCardDetailScreenState extends State<SmartCardDetailScreen> {
                 fetch: (p, s) => SmartCardAPI.logs(_id, page: p, size: s),
                 tileBuilder: (l) => CardLogTile(log: l),
               ),
+              ],
             ],
           );
         },
       ),
     );
   }
-
-  static IconData _actionIcon(String action) => switch (action) {
-        'DOOR_IN' => Icons.login,
-        'DOOR_OUT' => Icons.logout,
-        'LOCKER_OPEN' => Icons.markunread_mailbox,
-        'ITEM_BORROW' => Icons.handshake,
-        'ITEM_RETURN' => Icons.assignment_return,
-        _ => Icons.touch_app,
-      };
 
   Widget _notice(String text) => Container(
         margin: const EdgeInsets.only(top: 12),
@@ -552,7 +600,7 @@ class CardTransactionTile extends StatelessWidget {
   Widget build(BuildContext context) => ListTile(
         dense: true,
         leading: Icon(tx.isCredit ? Icons.arrow_downward : Icons.arrow_upward, color: tx.isCredit ? Colors.green : Colors.orange),
-        title: Text('${tx.isCredit ? '+' : '-'}${CardDialogs.money(tx.amount)}  •  Số dư ${CardDialogs.money(tx.balanceAfter)}'),
+        title: Text('${tx.isCredit ? '+' : '-'}${CardDialogs.vnd(tx.amount)}  •  Số dư ${CardDialogs.vnd(tx.balanceAfter)}'),
         subtitle: Text('${CardDialogs.dateTime(tx.createdAt)}${tx.description == null ? '' : ' • ${tx.description}'}'),
         trailing: Icon(tx.macValid ? Icons.verified_user : Icons.gpp_bad, size: 18, color: tx.macValid ? Colors.green : Colors.red),
       );

@@ -45,7 +45,7 @@ class CompareBarChart extends StatelessWidget {
               style: TextStyle(
                   fontSize: 11,
                   fontWeight: FontWeight.bold,
-                  color: m.better ? kAfterColor : ((m.gain ?? 1) <= 0.9 ? kBeforeColor : Colors.grey))),
+                  color: m.better ? kAfterColor : (m.worse ? Colors.deepOrange : Colors.grey))),
         ]),
         const SizedBox(height: 2),
         _bar(m, m.before, kBeforeColor),

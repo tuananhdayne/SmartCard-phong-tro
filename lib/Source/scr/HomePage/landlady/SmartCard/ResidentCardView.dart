@@ -5,6 +5,8 @@
 //  - RecentPreview    : 5 dòng gần nhất + "Xem tất cả" (mở CardHistoryScreen phân trang đầy đủ).
 //  - CardHistoryScreen: trang danh sách đầy đủ (PagedListView).
 
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 import 'package:qlpt_frontend/Source/api/SmartCard/SmartCardDTO.dart';
 import 'package:qlpt_frontend/Source/cache/AppNetworkImage.dart';
@@ -20,7 +22,17 @@ class ResidentCardView extends StatelessWidget {
   final String photoGroup;
   final VoidCallback? onChangePhoto;
 
+  /// true = phía chủ trọ CHƯA đọc chip bằng PIN: chỉ hiện họ tên + UID, ẩn ảnh / phòng / ngày sinh / số dư.
+  final bool an;
+
+  /// Phía chủ trọ ĐÃ đọc chip bằng PIN: hiện thông tin + ảnh lấy từ chip (server không gửi các thông tin này).
+  final CardReadResult? chip;
+  final Uint8List? anhChip;
+
   const ResidentCardView({
+    this.an = false,
+    this.chip,
+    this.anhChip,
     super.key,
     required this.card,
     required this.photoCacheKey,
@@ -65,18 +77,26 @@ class ResidentCardView extends StatelessWidget {
             const SizedBox(height: 10),
             Expanded(
               child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                _photo(),
+                an ? _photoAn() : (anhChip != null ? _photoChip() : _photo()),
                 const SizedBox(width: 14),
                 Expanded(
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Text(c.holderName ?? '—',
+                    Text(chip?.holderName ?? c.holderName ?? '—',
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
                     const SizedBox(height: 4),
-                    _line(Icons.meeting_room, 'Phòng ${c.roomNumber ?? '—'}'),
-                    if (dateOfBirth != null) _line(Icons.cake, CardDialogs.date(dateOfBirth)),
-                    _line(Icons.event, 'HSD ${CardDialogs.date(c.expiryDate)}'),
+                    if (an)
+                      _line(Icons.lock, 'Đọc chip + PIN để xem')
+                    else if (chip != null) ...[
+                      _line(Icons.meeting_room, 'Phòng ${chip!.roomNumber ?? '—'}${chip!.propertyName == null ? '' : ' • ${chip!.propertyName}'}'),
+                      if (chip!.dateOfBirth != null) _line(Icons.cake, chip!.dateOfBirth!),
+                      _line(Icons.event, 'HSD ${chip!.expiryDate ?? '—'}'),
+                    ] else ...[
+                      _line(Icons.meeting_room, 'Phòng ${c.roomNumber ?? '—'}'),
+                      if (dateOfBirth != null) _line(Icons.cake, CardDialogs.date(dateOfBirth)),
+                      _line(Icons.event, 'HSD ${CardDialogs.date(c.expiryDate)}'),
+                    ],
                   ]),
                 ),
               ]),
@@ -90,7 +110,14 @@ class ResidentCardView extends StatelessWidget {
               ),
               Column(crossAxisAlignment: CrossAxisAlignment.end, mainAxisSize: MainAxisSize.min, children: [
                 const Text('Số dư', style: TextStyle(fontSize: 11, color: Colors.white70)),
-                Text(CardDialogs.money(c.lastKnownBalance), style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
+                Text(
+                    an
+                        ? '••••••'
+                        : chip?.balance != null
+                            ? CardDialogs.vnd(chip!.balance)
+                            : CardDialogs.balance(c.lastKnownBalance, c.inReader),
+                    style: TextStyle(
+                        fontSize: !an && (chip?.balance != null || c.inReader) ? 20 : 12, fontWeight: FontWeight.bold)),
               ]),
             ]),
           ]),
@@ -98,6 +125,25 @@ class ResidentCardView extends StatelessWidget {
       ),
     );
   }
+
+  /// Ảnh bị ẩn (chưa đọc chip bằng PIN).
+  Widget _photoAn() => Container(
+        width: 76,
+        height: 94,
+        decoration: BoxDecoration(
+            color: Colors.white12, border: Border.all(color: Colors.white70, width: 2), borderRadius: BorderRadius.circular(10)),
+        child: const Icon(Icons.lock, color: Colors.white70, size: 30),
+      );
+
+  /// Ảnh đọc từ chip (đã giải mã AES trong chip sau khi người thuê nhập PIN).
+  Widget _photoChip() => Container(
+        decoration: BoxDecoration(border: Border.all(color: Colors.white70, width: 2), borderRadius: BorderRadius.circular(10)),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(8),
+          child: Image.memory(anhChip!, width: 72, height: 90, fit: BoxFit.cover, gaplessPlayback: true,
+              errorBuilder: (_, _, _) => const SizedBox(width: 72, height: 90, child: Icon(Icons.broken_image, color: Colors.white70))),
+        ),
+      );
 
   Widget _photo() => Stack(clipBehavior: Clip.none, children: [
         Container(

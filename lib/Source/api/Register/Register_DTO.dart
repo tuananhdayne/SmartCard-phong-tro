@@ -6,6 +6,9 @@ class RegisterRequest {
   String fullName;
   String phoneNumber;
   String identityNumber; // CCCD / CMND
+  String dateOfBirth;    // yyyy-MM-dd – thẻ thông minh cần
+  String hometown;       // quê quán – ghi lên thẻ
+  String photoBase64;    // Ảnh chân dung – được ghi lên thẻ khi cấp
 
   RegisterRequest({
     required this.email,
@@ -13,6 +16,9 @@ class RegisterRequest {
     required this.fullName,
     required this.phoneNumber,
     required this.identityNumber,
+    required this.dateOfBirth,
+    required this.hometown,
+    required this.photoBase64,
   });
 
   // Ép dữ liệu thành JSON để bắn xuống Backend
@@ -22,5 +28,8 @@ class RegisterRequest {
     "fullName": fullName,
     "phoneNumber": phoneNumber,
     "identityNumber": identityNumber,
+    "dateOfBirth": dateOfBirth,
+    "hometown": hometown,
+    "photoBase64": photoBase64,
   };
 }

@@ -6,7 +6,8 @@
 //    Server trả 304 -> dùng luôn bản trong máy, không tải/parse lại JSON.
 //  - Mỗi dòng gắn owner (hash của user đang đăng nhập) -> đổi tài khoản không đọc nhầm dữ liệu người khác.
 //  - Dòng nào quá [maxAge] chưa được server xác nhận lại sẽ bị xóa. Đăng xuất -> xóa sạch.
-//  - KHÔNG lưu dữ liệu nhạy cảm (SĐT, email, CCCD, PIN, OTP, số dư...): xem SyncedApi.sensitiveKeys.
+//  - KHÔNG lưu dữ liệu nhạy cảm dạng rõ (SĐT, email, CCCD, PIN, OTP, số dư...): response chứa chúng được
+//    mã hóa AES (khóa theo phiên đăng nhập, chỉ trong RAM) trước khi ghi - xem SyncedApi._protect.
 //
 // Chỉ chạy trên Android/iOS/macOS (sqflite). Web/Windows/Linux: trả null -> app vẫn chạy, chỉ là không có cache đĩa.
 
@@ -36,6 +37,9 @@ class LocalDb {
           defaultTargetPlatform == TargetPlatform.macOS);
 
   static Future<Database?> get _database => _db ??= _open();
+
+  /// Mở sẵn DB lúc khởi động (không chờ).
+  static void warmUp() => _database.ignore();
 
   static Future<Database?> _open() async {
     if (!supported) return null;

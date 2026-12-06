@@ -69,6 +69,7 @@ class PagedListViewState<T> extends State<PagedListView<T>> {
   void initState() {
     super.initState();
     _controller.addListener(_onScroll);
+    PerfCounters.updateOneItem = _benchUpdateOne;
     _loading = true; // Lần đầu: hiện vòng xoay ngay, không setState trong initState
     _loadMore(initial: true);
   }
@@ -76,6 +77,7 @@ class PagedListViewState<T> extends State<PagedListView<T>> {
   @override
   void dispose() {
     _controller.removeListener(_onScroll);
+    if (PerfCounters.updateOneItem == _benchUpdateOne) PerfCounters.updateOneItem = null;
     _controller.dispose();
     _disposeItems();
     super.dispose();
@@ -93,8 +95,17 @@ class PagedListViewState<T> extends State<PagedListView<T>> {
     if (mounted) setState(() {});
   }
 
+  // Bài đo "sửa 1 dòng": báo 1 dòng ĐANG HIỆN trên màn hình (dòng build gần nhất) đã đổi dữ liệu,
+  // giống khi người dùng bấm khóa / mở 1 thẻ đang nhìn thấy.
+  //  - itemNotifier BẬT : chỉ ValueListenableBuilder của đúng dòng đó build lại.
+  //  - itemNotifier TẮT : listener -> setState cả danh sách -> build lại mọi dòng.
+  void _benchUpdateOne() {
+    if (_items.isEmpty) return;
+    (_items[_lastBuilt.clamp(0, _items.length - 1)] as _ItemNotifier<T>).touch();
+  }
+
   ValueNotifier<T> _wrap(T e) {
-    final n = ValueNotifier<T>(e);
+    final n = _ItemNotifier<T>(e);
     if (!_useItemNotifier) n.addListener(_rebuildAll);
     return n;
   }
@@ -168,8 +179,11 @@ class PagedListViewState<T> extends State<PagedListView<T>> {
     }
   }
 
+  int _lastBuilt = 0;
+
   Widget _buildItem(BuildContext context, int index) {
     PerfCounters.itemBuilds++;
+    _lastBuilt = index;
     return widget.itemBuilder(context, _items[index], index);
   }
 
@@ -236,4 +250,11 @@ class PagedListViewState<T> extends State<PagedListView<T>> {
       child: Center(child: SizedBox(width: 24, height: 24, child: CircularProgressIndicator(strokeWidth: 2.5))),
     );
   }
+}
+
+/// ValueNotifier có thêm touch(): báo "dữ liệu dòng này vừa đổi" kể cả khi giữ nguyên object.
+class _ItemNotifier<T> extends ValueNotifier<T> {
+  _ItemNotifier(super.value);
+
+  void touch() => notifyListeners();
 }

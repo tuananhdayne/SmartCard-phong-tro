@@ -118,15 +118,12 @@ class _DashboardPropertiScreenState extends State<DashboardPropertiScreen> {
       allUsers = results[0] as List<ManageUserDTO>;
       List<LandlordPropertyDTO> freshProperties = results[1] as List<LandlordPropertyDTO>;
 
-      // 3. Quét danh sách khách ĐANG THUÊ
-      Set<String> rentedPhones = {};
+      // 3. Quét danh sách khách ĐANG THUÊ – theo MÃ TÀI KHOẢN (duy nhất).
+      // Không so tên / SĐT: 2 người trùng tên hoặc trùng SĐT vẫn là 2 khách khác nhau.
+      Set<int> rentedIds = {};
       for (var property in freshProperties) {
         for (var r in property.rooms) {
-          if (r.status == 'RENTED' && r.currentTenant != null) {
-            // Đã fix lỗi unconditionally invoked: Thêm dấu ? và fallback chuỗi rỗng
-            String phone = r.currentTenant!.phoneNumber?.trim() ?? "";
-            if (phone.isNotEmpty) rentedPhones.add(phone);
-          }
+          if (r.status == 'RENTED' && r.currentTenant != null) rentedIds.add(r.currentTenant!.id);
         }
       }
 
@@ -134,15 +131,14 @@ class _DashboardPropertiScreenState extends State<DashboardPropertiScreen> {
       Set<String> seenEmails = {}; // Dùng để chặn trùng Email gây crash Dropdown
 
       allUsers = allUsers.where((user) {
-        // Đã fix lỗi unconditionally invoked: Thêm dấu ? và fallback chuỗi rỗng
-        String userPhone = user.phoneNumber?.trim() ?? "";
         String userEmail = user.email?.trim() ?? "";
 
         // Bỏ qua user nếu không có email hoặc email bị trùng
         if (userEmail.isEmpty || seenEmails.contains(userEmail)) return false;
 
-        // Bỏ qua user nếu số điện thoại này đang có trong danh sách đang thuê
-        if (userPhone.isNotEmpty && rentedPhones.contains(userPhone)) return false;
+        // Chỉ tài khoản khách thuê; bỏ qua người đang thuê phòng (so theo id)
+        if (user.role != null && user.role != 'TENANT') return false;
+        if (user.id != null && rentedIds.contains(user.id)) return false;
 
         seenEmails.add(userEmail); // Đánh dấu email này đã được đưa vào danh sách
         return true;
@@ -178,11 +174,19 @@ class _DashboardPropertiScreenState extends State<DashboardPropertiScreen> {
                 children: [
                   DropdownButtonFormField<String>(
                     isExpanded: true,
+                    itemHeight: null,
                     decoration: const InputDecoration(labelText: "Chọn Khách Thuê", border: OutlineInputBorder()),
                     items: allUsers.map((user) {
+                      // Trùng tên => phân biệt bằng SĐT, CCCD (4 số cuối), email
+                      final cccd = user.identityCard ?? '';
+                      final chiTiet = [
+                        if ((user.phoneNumber ?? '').isNotEmpty) user.phoneNumber!,
+                        if (cccd.length >= 4) 'CCCD …${cccd.substring(cccd.length - 4)}',
+                        user.email ?? '',
+                      ].join(' • ');
                       return DropdownMenuItem<String>(
                         value: user.email, // Nhờ Set seenEmails ở trên, chắc chắn value này là duy nhất
-                        child: Text("${user.fullName}\n${user.phoneNumber}", overflow: TextOverflow.ellipsis),
+                        child: Text("${user.fullName ?? ''}\n$chiTiet", maxLines: 2, overflow: TextOverflow.ellipsis),
                       );
                     }).toList(),
                     onChanged: (val) => setStateBuilder(() => selectedTenantEmail = val),

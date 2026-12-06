@@ -8,13 +8,16 @@
 import 'package:flutter/material.dart';
 import 'package:qlpt_frontend/Source/api/SmartCard/SmartCardAPI.dart';
 import 'package:qlpt_frontend/Source/api/SmartCard/SmartCardDTO.dart';
-import 'package:qlpt_frontend/Source/cache/AppNetworkImage.dart';
 import 'package:qlpt_frontend/Source/cache/MediaCachePolicy.dart';
+import 'package:qlpt_frontend/Source/perf/PerfMonitor.dart';
 import 'package:qlpt_frontend/Source/scr/Common/PagedListView.dart';
 import 'package:qlpt_frontend/Source/scr/HomePage/landlady/Narbar_Flotter/Narbar.dart';
 
 import 'CardDialogs.dart';
+import 'DoorCodeDialog.dart';
 import 'IssueCardScreen.dart';
+import 'LockerScreen.dart';
+import 'SharedItemScreen.dart';
 import 'SmartCardDetailScreen.dart';
 
 class SmartCardScreen extends StatefulWidget {
@@ -76,9 +79,20 @@ class _SmartCardScreenState extends State<SmartCardScreen> {
     }
   }
 
+  void _openLockers() => Navigator.push(context, MaterialPageRoute(builder: (_) => const LockerScreen()));
+  void _openItems() => Navigator.push(context, MaterialPageRoute(builder: (_) => const SharedItemScreen()));
+
   Future<void> _toggleLock(ValueNotifier<SmartCardItem> item) async {
     final c = item.value;
     final next = c.isLocked ? 'ACTIVE' : 'LOCKED';
+    // Khóa / mở khóa: chủ trọ tự quyết, KHÔNG cần PIN người thuê – chỉ xác nhận
+    final ok = await CardDialogs.confirm(
+        context,
+        next == 'ACTIVE' ? 'Mở khóa thẻ' : 'Khóa thẻ',
+        next == 'ACTIVE'
+            ? 'Mở khóa thẻ của ${c.holderName}?'
+            : 'Khóa thẻ của ${c.holderName}? Chip bị khóa luôn lần tới cắm vào cây.');
+    if (!ok || !mounted) return;
     try {
       item.value = await SmartCardAPI.setStatus(c.id, next); // Chỉ dòng này rebuild
       if (mounted) CardDialogs.toast(context, next == 'LOCKED' ? 'Đã khóa thẻ' : 'Đã mở khóa thẻ');
@@ -113,6 +127,9 @@ class _SmartCardScreenState extends State<SmartCardScreen> {
               ]),
             ),
           ),
+          IconButton(tooltip: 'Tủ bưu kiện', icon: const Icon(Icons.markunread_mailbox), onPressed: _openLockers),
+          IconButton(tooltip: 'Đồ cho mượn', icon: const Icon(Icons.inventory_2), onPressed: _openItems),
+          IconButton(tooltip: 'Mã chung nhà trọ', icon: const Icon(Icons.pin), onPressed: () => DoorCodeDialog.show(context)),
           IconButton(tooltip: 'Đầu đọc thẻ', icon: const Icon(Icons.nfc), onPressed: _showReader),
         ]),
       );
@@ -126,14 +143,17 @@ class _SmartCardScreenState extends State<SmartCardScreen> {
       emptyIcon: Icons.credit_card_off,
       itemBuilder: (context, item, index) => ValueListenableBuilder<SmartCardItem>(
         valueListenable: item,
-        builder: (context, c, _) => _CardTile(
-          card: c,
-          onTap: () => Navigator.push(
-            context,
-            MaterialPageRoute(builder: (_) => SmartCardDetailScreen(item: item)),
-          ),
-          onToggleLock: c.isRevoked ? null : () => _toggleLock(item),
-        ),
+        builder: (context, c, _) {
+          PerfCounters.rowBuilds++; // đếm số lần dòng thẻ được build (phép đo "sửa 1 dòng")
+          return _CardTile(
+            card: c,
+            onTap: () => Navigator.push(
+              context,
+              MaterialPageRoute(builder: (_) => SmartCardDetailScreen(item: item)),
+            ),
+            onToggleLock: c.isRevoked ? null : () => _toggleLock(item),
+          );
+        },
       ),
     );
     final fab = FloatingActionButton.extended(
@@ -148,13 +168,16 @@ class _SmartCardScreenState extends State<SmartCardScreen> {
     if (widget.embedded) {
       return Scaffold(
         floatingActionButton: fab,
-        body: Column(children: [_toolbar(), Expanded(child: list)]),
+        body: Column(children: [_toolbar(), const MaChungBanner(), Expanded(child: list)]),
       );
     }
     return Scaffold(
       appBar: Navbar(
         title: 'Thẻ thông minh',
         actions: [
+          IconButton(tooltip: 'Tủ bưu kiện', icon: const Icon(Icons.markunread_mailbox, color: Colors.white), onPressed: _openLockers),
+          IconButton(tooltip: 'Đồ cho mượn', icon: const Icon(Icons.inventory_2, color: Colors.white), onPressed: _openItems),
+          IconButton(tooltip: 'Mã chung nhà trọ', icon: const Icon(Icons.pin, color: Colors.white), onPressed: () => DoorCodeDialog.show(context)),
           IconButton(tooltip: 'Đầu đọc thẻ', icon: const Icon(Icons.nfc, color: Colors.white), onPressed: _showReader),
           PopupMenuButton<String?>(
             tooltip: 'Lọc trạng thái',
@@ -168,7 +191,7 @@ class _SmartCardScreenState extends State<SmartCardScreen> {
         ],
       ),
       floatingActionButton: fab,
-      body: list,
+      body: Column(children: [const MaChungBanner(), Expanded(child: list)]),
     );
   }
 }
@@ -189,19 +212,17 @@ class _CardTile extends StatelessWidget {
       child: ListTile(
         onTap: onTap,
         contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-        leading: AppNetworkImage(
-          url: card.photoUrl,
-          cacheKey: card.photoCacheKey,
-          width: 48,
-          height: 48,
-          borderRadius: BorderRadius.circular(24),
-          tag: MediaCacheTag(group: card.photoGroup, ownerId: card.tenantId, roomId: card.roomId),
+        // Thông tin người thuê ẨN ở danh sách: chỉ họ tên + UID (vào chi tiết, đọc chip + PIN mới xem đầy đủ)
+        leading: CircleAvatar(
+          radius: 24,
+          backgroundColor: color.withValues(alpha: 0.12),
+          child: Icon(Icons.credit_card, color: color),
         ),
         title: Text(card.holderName ?? '—', maxLines: 1, overflow: TextOverflow.ellipsis,
             style: const TextStyle(fontWeight: FontWeight.bold)),
         subtitle: Text(
-          'Phòng ${card.roomNumber ?? '—'} • ${card.propertyName ?? ''}\n'
-          'HSD: ${CardDialogs.date(card.expiryDate)}${card.expired ? ' (hết hạn)' : ''}',
+          'UID: ${card.cardUid}\n'
+          '🔒 Đọc chip + PIN để xem thông tin',
           maxLines: 2,
           overflow: TextOverflow.ellipsis,
         ),

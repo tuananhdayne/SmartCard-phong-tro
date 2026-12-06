@@ -8,18 +8,24 @@
 //  3. Mất mạng -> trả bản trong máy (nếu có) để app vẫn hiển thị được.
 //  4. Các lời gọi trùng nhau cùng lúc (vd 4 màn hình cùng gọi dashboard) được gộp thành 1 request.
 //
-// DỮ LIỆU NHẠY CẢM: trước khi ghi xuống SQLite, các trường trong [sensitiveKeys] bị xóa khỏi JSON.
-//  - Bản đầy đủ chỉ nằm trong RAM của phiên hiện tại.
-//  - Nếu có trường bị xóa thì KHÔNG lưu ETag xuống đĩa (bản trên đĩa đã khác server), nên lần mở app sau
-//    vẫn tải bản đầy đủ từ server; bản trên đĩa chỉ dùng để vẽ màn hình ngay lập tức / khi offline.
+// DỮ LIỆU NHẠY CẢM (SĐT, email, CCCD... xem [sensitiveKeys]): KHÔNG BAO GIỜ ghi dạng rõ xuống SQLite.
+//  - Bản cũ: xóa các trường đó rồi lưu, và vì bản trên đĩa khác server nên KHÔNG lưu ETag -> mở lại app vẫn phải
+//    tải lại TOÀN BỘ (vd danh sách khách thuê ~100KB mỗi lần mở).
+//  - Bản mới: response có trường nhạy cảm được MÃ HÓA AES-256-CTR nguyên khối rồi mới lưu, kèm ETag.
+//    Khóa = SHA-256(token đăng nhập) chỉ nằm trong RAM -> đăng xuất / token khác thì bản trên đĩa không đọc được
+//    (coi như chưa có cache). Nhờ giữ được ETag, mở lại app server chỉ trả 304 (vài trăm byte).
+//  - Mã hóa / giải mã chạy trong isolate (compute) cùng lúc với parse JSON -> không chặn UI thread.
 //  - API thẻ, OTP, thanh toán, ảnh CCCD... KHÔNG đi qua lớp này (luôn lấy mới từ server).
 
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math';
 
 import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:http/http.dart' as http;
+import 'package:pointycastle/export.dart' show AESEngine, CTRStreamCipher, KeyParameter, ParametersWithIV;
 
 import '../local/LocalDb.dart';
 import '../perf/PerfFlags.dart';
@@ -80,6 +86,7 @@ class SyncedApi {
   static final Map<String, Future<dynamic>> _diskDecoded = {};
   static String? _ownerToken;
   static String _owner = 'anonymous';
+  static Uint8List? _encKey; // khóa AES của phiên đăng nhập hiện tại (chỉ trong RAM)
 
   /// GET [path] (vd "/api/tenant/my-room") với ETag + cache. Trả JSON đã decode.
   static Future<dynamic> getJson(String path) async {
@@ -111,17 +118,29 @@ class SyncedApi {
       _diskRows[memKey] ??= LocalDb.get(path, owner);
 
   static Future<dynamic> _diskData(String path, String owner, String memKey) =>
-      _diskDecoded[memKey] ??= _diskRow(path, owner, memKey)
-          .then((row) => row == null ? null : JsonIsolate.decodeString(row.body));
+      _diskDecoded[memKey] ??= _diskRow(path, owner, memKey).then((row) {
+        if (row == null) return null;
+        if (!row.body.startsWith(_encPrefix)) return JsonIsolate.decodeString(row.body);
+        final key = _encKey;
+        if (key == null) return null;
+        final job = (row.body, key);
+        // Giải mã + parse ở isolate với bản lớn; bản nhỏ làm luôn (tạo isolate tốn hơn)
+        return (row.body.length < JsonIsolate.isolateThresholdBytes
+                ? Future.value(_decryptDecode(job))
+                : compute(_decryptDecode, job, debugLabel: 'decrypt $path'))
+            .catchError((Object _) => null); // sai khóa / hỏng -> coi như chưa có cache
+      });
 
   /// Xóa toàn bộ dữ liệu cục bộ (đăng xuất).
   static Future<void> clear() async {
+    await flushPending();
     _mem.clear();
     _inflight.clear();
     _diskRows.clear();
     _diskDecoded.clear();
     _ownerToken = null;
     _owner = 'anonymous';
+    _encKey = null;
     await LocalDb.clear();
   }
 
@@ -170,9 +189,11 @@ class SyncedApi {
       if (mem != null) return mem.data;
       if (disk != null) {
         final data = await _diskData(path, owner, memKey); // dùng lại bản peek() đã giải mã
-        _mem[memKey] = _MemEntry(etag, data);
-        unawaited(LocalDb.touch(path, owner));
-        return data;
+        if (data != null) {
+          _mem[memKey] = _MemEntry(etag, data);
+          _whenIdle(() => LocalDb.touch(path, owner));
+          return data;
+        }
       }
     }
 
@@ -180,7 +201,7 @@ class SyncedApi {
       final data = await JsonIsolate.decode(res.bodyBytes);
       final newEtag = res.headers['etag'];
       _mem[memKey] = _MemEntry(newEtag, data);
-      unawaited(_persist(path, owner, newEtag, data, res.bodyBytes));
+      _whenIdle(() => _persist(path, owner, newEtag, data, res.bodyBytes));
       return data;
     }
 
@@ -192,13 +213,57 @@ class SyncedApi {
       if (full.statusCode == 200) {
         final data = await JsonIsolate.decode(full.bodyBytes);
         _mem[memKey] = _MemEntry(full.headers['etag'], data);
-        unawaited(_persist(path, owner, full.headers['etag'], data, full.bodyBytes));
+        _whenIdle(() => _persist(path, owner, full.headers['etag'], data, full.bodyBytes));
         return data;
       }
       throw ApiStatusException(full.statusCode, utf8.decode(full.bodyBytes));
     }
 
     throw ApiStatusException(res.statusCode, utf8.decode(res.bodyBytes));
+  }
+
+  // ------------------------------------------------------------------------------------------
+  // GHI XUỐNG MÁY LÚC RẢNH
+  // Ghi SQLite (lọc trường nhạy cảm ở isolate + chuyển chuỗi vài trăm KB qua platform channel) ngay khi dữ liệu
+  // vừa về = đúng lúc người dùng bắt đầu cuộn -> tụt khung hình. Giờ hoãn tới khi màn hình đứng yên
+  // >= 600 ms (không có khung hình nào được vẽ), tối đa 20 giây thì ghi luôn.
+  // ------------------------------------------------------------------------------------------
+  static final Set<Future<void>> _pending = {};
+  static DateTime _lastFrame = DateTime.now();
+  static bool _frameHook = false;
+  static bool _flushNow = false;
+
+  static void _whenIdle(Future<void> Function() task) {
+    if (!_frameHook) {
+      _frameHook = true;
+      SchedulerBinding.instance.addTimingsCallback((_) => _lastFrame = DateTime.now());
+    }
+    late final Future<void> f;
+    f = () async {
+      final sw = Stopwatch()..start();
+      while (!_flushNow && sw.elapsed < const Duration(seconds: 20) &&
+          DateTime.now().difference(_lastFrame) < const Duration(milliseconds: 600)) {
+        await Future<void>.delayed(const Duration(milliseconds: 150));
+      }
+      await task();
+    }()
+        .catchError((Object e) {
+          debugPrint('[SyncedApi] Ghi nền lỗi: $e');
+        })
+        .whenComplete(() => _pending.remove(f));
+    _pending.add(f);
+  }
+
+  /// Ghi ngay mọi dữ liệu đang chờ (vd trước khi app bị tắt trong bài đo, hoặc khi đăng xuất).
+  static Future<void> flushPending() async {
+    _flushNow = true;
+    try {
+      while (_pending.isNotEmpty) {
+        await Future.wait(List.of(_pending));
+      }
+    } finally {
+      _flushNow = false;
+    }
   }
 
   // TỐI ƯU: response lớn -> gửi MẢNG BYTE GỐC sang Isolate (copy 1 khối bộ nhớ, rất nhanh), Isolate tự
@@ -208,9 +273,12 @@ class SyncedApi {
     final size = bytes.length;
     if (!LocalDb.supported) return;
     try {
+      final key = _encKey;
+      final job = (bytes, key);
       final result = size < JsonIsolate.isolateThresholdBytes
-          ? _sanitizeAndEncode(data)
-          : await compute(_sanitizeBytes, bytes, debugLabel: 'sanitize $path');
+          ? _protect(job, decoded: data)
+          : await compute(_protectBytes, job, debugLabel: 'protect $path');
+      // Có trường nhạy cảm mà không mã hóa được (chưa đăng nhập) -> bản đã xóa trường, không giữ ETag như cũ
       final stripped = result['stripped'] as bool;
       await LocalDb.put(path, owner, etag: stripped ? null : etag, body: result['body'] as String);
     } catch (e) {
@@ -230,13 +298,41 @@ class SyncedApi {
     } catch (_) {}
     _ownerToken = token;
     _owner = sha256.convert(utf8.encode(subject)).toString().substring(0, 32);
+    _encKey = Uint8List.fromList(sha256.convert(utf8.encode('qlpt-localdb-v1|$token')).bytes);
     return _owner;
   }
 }
 
 // Top-level để chạy được trong compute()
-/// Chạy trong Isolate: giải mã JSON từ byte rồi lọc + mã hóa lại.
-Map<String, Object> _sanitizeBytes(Uint8List bytes) => _sanitizeAndEncode(jsonDecode(utf8.decode(bytes)));
+const String _encPrefix = 'E1:';
+final List<int> _magic = utf8.encode('QLPT');
+
+Uint8List _aesCtr(Uint8List key, Uint8List iv, Uint8List data) =>
+    (CTRStreamCipher(AESEngine())..init(true, ParametersWithIV(KeyParameter(key), iv))).process(data);
+
+/// Chạy trong Isolate: response có trường nhạy cảm -> mã hóa nguyên khối (giữ ETag); không có -> lưu dạng rõ.
+Map<String, Object> _protectBytes((Uint8List, Uint8List?) job) => _protect(job);
+
+Map<String, Object> _protect((Uint8List, Uint8List?) job, {dynamic decoded}) {
+  final (bytes, key) = job;
+  final plain = _sanitizeAndEncode(decoded ?? jsonDecode(utf8.decode(bytes)));
+  if (!(plain['stripped'] as bool) || key == null) return plain;
+  final rnd = Random.secure();
+  final iv = Uint8List.fromList(List.generate(16, (_) => rnd.nextInt(256)));
+  final ct = _aesCtr(key, iv, Uint8List.fromList([..._magic, ...bytes]));
+  return {'body': '$_encPrefix${base64.encode([...iv, ...ct])}', 'stripped': false};
+}
+
+/// Chạy trong Isolate: giải mã AES rồi parse JSON. Sai khóa -> ném lỗi (bên gọi coi như không có cache).
+dynamic _decryptDecode((String, Uint8List) job) {
+  final (body, key) = job;
+  final raw = base64.decode(body.substring(_encPrefix.length));
+  final pt = _aesCtr(key, Uint8List.sublistView(raw, 0, 16), Uint8List.sublistView(raw, 16));
+  for (var i = 0; i < _magic.length; i++) {
+    if (pt[i] != _magic[i]) throw const FormatException('sai khóa');
+  }
+  return jsonDecode(utf8.decode(Uint8List.sublistView(pt, _magic.length)));
+}
 
 Map<String, Object> _sanitizeAndEncode(dynamic data) {
   var stripped = false;

@@ -36,8 +36,8 @@ class MediaCachePolicy {
   static Future<void>? _cleanup;
   static final Set<String> _trackedThisSession = {};
 
-  /// Đồng hồ của chính sách. Bộ test tối ưu (TestSuiteScreen) tạm "tua nhanh" đồng hồ này để kiểm tra
-  /// luật 90 ngày / 30 ngày đổi chủ mà không phải chờ thật. Ứng dụng thật luôn dùng DateTime.now.
+  /// Đồng hồ của chính sách (unit test có thể "tua nhanh" đồng hồ này để kiểm tra
+  /// luật 90 ngày / 30 ngày đổi chủ mà không phải chờ thật). Ứng dụng thật luôn dùng DateTime.now.
   static DateTime Function() clock = DateTime.now;
 
   /// Chạy dọn dẹp ngay (bỏ qua giới hạn 1 lần/phiên) – chỉ dùng cho bộ test.

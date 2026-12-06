@@ -4,33 +4,23 @@
 //  1. Sinh / xóa dữ liệu demo trên server (hàng nghìn phòng, người thuê, hóa đơn, log thẻ).
 //  2. Bật/tắt bảng FPS-RAM nổi.
 //  3. Bật/tắt TỪNG kỹ thuật tối ưu để so sánh trước/sau.
-//  4. Các bài đo có số liệu: cuộn danh sách dài, parse JSON (UI thread vs compute), tải lại (ETag 304).
-//  5. Lưu kết quả -> copy dán vào báo cáo.
+//  4. Mở bài đo TRÊN APP THẬT (tắt hẳn app rồi bật lại, dữ liệu thật từ server) – RealCompareScreen.
+//     Đã bỏ các bài đo dùng dữ liệu tự sinh (danh sách ảo, feed demo, ảnh demo, T1–T8).
+//  5. Phiên ghi ● REC trên bảng FPS -> copy dán vào báo cáo.
 
 import 'dart:async';
-import 'dart:convert';
-import 'dart:typed_data';
 
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:http/http.dart' as http;
-import 'package:qlpt_frontend/Source/api/API_total.dart';
 import 'package:qlpt_frontend/Source/api/Demo/DemoAPI.dart';
 import 'package:qlpt_frontend/Source/api/SyncedApi.dart';
 import 'package:qlpt_frontend/Source/cache/AppCacheManager.dart';
 import 'package:qlpt_frontend/Source/security/Security.dart';
 
-import 'DemoFeedScreen.dart';
-import 'MeterGalleryScreen.dart';
 import 'real/RealCompareScreen.dart';
-import 'suite/TestSuiteScreen.dart';
 import 'PerfFlags.dart';
 import 'PerfMonitor.dart';
 import 'PerfOverlay.dart';
-
-// Top-level để chạy trong compute()
-dynamic _decodeBytes(Uint8List b) => jsonDecode(utf8.decode(b));
 
 class PerfLabScreen extends StatefulWidget {
   const PerfLabScreen({super.key});
@@ -41,7 +31,6 @@ class PerfLabScreen extends StatefulWidget {
 
 class _PerfLabScreenState extends State<PerfLabScreen> {
   static final List<String> _results = []; // Giữ khi đóng/mở lại màn hình
-  static int _total = 5000;
   static DemoScale _scale = DemoScale.medium;
 
   bool _isLandlord = false;
@@ -118,73 +107,6 @@ class _PerfLabScreenState extends State<PerfLabScreen> {
     });
   }
 
-  // ============================ Bài đo ============================
-
-  /// Đo parse JSON: UI thread vs compute(). "UI đứng" = khoảng lặng dài nhất của 1 timer 8ms chạy song song.
-  Future<void> _benchJson() => _run('Đo parse JSON', () async {
-        final bytes = await DemoAPI.rawFeed(_total);
-        final main = await _measureBlocking(() async => _decodeBytes(bytes));
-        final iso = await _measureBlocking(() => compute(_decodeBytes, bytes));
-        _addResult('🧮 Parse JSON $_total phần tử (${(bytes.length / 1024).toStringAsFixed(0)} KB)\n'
-            '• jsonDecode trên UI thread: ${main.$1} ms, UI đứng ${main.$2} ms (~${(main.$2 / 16.7).floor()} khung hình mất)\n'
-            '• compute() / Isolate:       ${iso.$1} ms, UI đứng ${iso.$2} ms'
-            '${kIsWeb ? '\n(Web không có isolate thật nên 2 cách giống nhau)' : ''}');
-      });
-
-  Future<(int, int)> _measureBlocking(Future<dynamic> Function() fn) async {
-    var maxGap = 0;
-    var last = DateTime.now();
-    final timer = Timer.periodic(const Duration(milliseconds: 8), (_) {
-      final now = DateTime.now();
-      final gap = now.difference(last).inMilliseconds;
-      if (gap > maxGap) maxGap = gap;
-      last = now;
-    });
-    await Future.delayed(const Duration(milliseconds: 60));
-    maxGap = 0;
-    final sw = Stopwatch()..start();
-    await fn();
-    sw.stop();
-    await Future.delayed(const Duration(milliseconds: 60));
-    timer.cancel();
-    return (sw.elapsedMilliseconds, maxGap);
-  }
-
-  /// Đo tải lại cùng 1 dữ liệu 2 lần: không ETag vs có ETag (304).
-  Future<void> _benchEtag() => _run('Đo ETag', () async {
-        final path = DemoAPI.feedPath(page: 0, size: 0, total: _total);
-        final lines = <String>[];
-
-        // A. Không tối ưu: GET thường 2 lần
-        for (var i = 1; i <= 2; i++) {
-          final headers = Map<String, String>.from(await ApiTotal.getAuthHeaders() as Map);
-          final sw = Stopwatch()..start();
-          final res = await http.get(Uri.parse('${ApiTotal.baseUrl}$path'), headers: headers);
-          await compute(_decodeBytes, res.bodyBytes);
-          sw.stop();
-          lines.add('• Không ETag lần $i: HTTP ${res.statusCode}, ${(res.bodyBytes.length / 1024).toStringAsFixed(0)} KB, ${sw.elapsedMilliseconds} ms');
-        }
-
-        // B. Có ETag + DB phụ (ép bật tạm thời, không đổi cấu hình người dùng)
-        final prev = PerfFlags.etagLocalDb.notifier.value;
-        PerfFlags.etagLocalDb.notifier.value = true;
-        try {
-          for (var i = 1; i <= 2; i++) {
-            final before304 = SyncedApi.stats.notModified;
-            final beforeBytes = SyncedApi.stats.bytesDownloaded;
-            final sw = Stopwatch()..start();
-            await SyncedApi.getJson(path);
-            sw.stop();
-            final is304 = SyncedApi.stats.notModified > before304;
-            final kb = (SyncedApi.stats.bytesDownloaded - beforeBytes) / 1024;
-            lines.add('• Có ETag lần $i: HTTP ${is304 ? 304 : 200}, ${kb.toStringAsFixed(1)} KB, ${sw.elapsedMilliseconds} ms');
-          }
-        } finally {
-          PerfFlags.etagLocalDb.notifier.value = prev;
-        }
-        _addResult('🌐 Tải lại danh sách $_total phần tử\n${lines.join('\n')}');
-      });
-
   Future<void> _clearCaches() => _run('Xóa cache', () async {
         PaintingBinding.instance.imageCache.clear();
         PaintingBinding.instance.imageCache.clearLiveImages();
@@ -194,10 +116,6 @@ class _PerfLabScreenState extends State<PerfLabScreen> {
         PerfCounters.itemBuilds = 0;
         _addResult('🧹 Đã xóa cache ảnh (RAM + đĩa), database phụ và bộ đếm -> đo lại từ đầu cho công bằng');
       });
-
-  void _openFeed() {
-    Navigator.push(context, MaterialPageRoute(builder: (_) => DemoFeedScreen(total: _total)));
-  }
 
   // ============================ Giao diện ============================
   @override
@@ -349,42 +267,12 @@ class _PerfLabScreenState extends State<PerfLabScreen> {
       ]);
 
   Widget _benchSection() => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        const Text('Số phần tử danh sách ảo:'),
-        const SizedBox(height: 4),
-        SegmentedButton<int>(
-          segments: const [
-            ButtonSegment(value: 1000, label: Text('1.000')),
-            ButtonSegment(value: 5000, label: Text('5.000')),
-            ButtonSegment(value: 20000, label: Text('20.000')),
-          ],
-          selected: {_total},
-          onSelectionChanged: (v) => setState(() => _total = v.first),
-        ),
-        if (!PerfFlags.listBuilder.value && _total > 1000)
-          const Padding(
-            padding: EdgeInsets.only(top: 4),
-            child: Text('⚠️ Đang tắt ListView.builder: build cùng lúc nhiều dòng + ảnh lớn có thể làm app rất chậm/văng.',
-                style: TextStyle(color: Colors.deepOrange, fontSize: 12)),
-          ),
-        const SizedBox(height: 8),
-        _benchButton(Icons.insights, 'SO SÁNH TRÊN APP THẬT (dữ liệu thật) + biểu đồ',
-            'Đo tự động hoặc thủ công trên các màn Nhà trọ / Dịch vụ / Người dùng / Thẻ, cả 2 chế độ, vẽ biểu đồ so sánh',
+        _benchButton(Icons.insights, 'ĐO TRÊN APP THẬT (tắt hẳn app rồi bật lại) + biểu đồ',
+            'Mỗi lần đo: tắt hẳn app, bật lại, mở màn thật, chờ dữ liệu thật từ server rồi tự cuộn. '
+            'Đo riêng từng loại dữ liệu: khu trọ, hóa đơn, khách thuê, thẻ',
             () => Navigator.push(context, MaterialPageRoute(builder: (_) => const RealCompareScreen()))),
-        _benchButton(Icons.science, 'Bộ test từng kỹ thuật T1–T8 (bài đo riêng lẻ)',
-            'Đo tách riêng từng kỹ thuật trong điều kiện kiểm soát; T3 kiểm tra luật lưu ảnh 3 tháng / đổi chủ',
-            () => Navigator.push(context, MaterialPageRoute(builder: (_) => const TestSuiteScreen()))),
-        _benchButton(Icons.view_list, 'Mở danh sách demo có ảnh',
-            'Bấm "Tự cuộn & đo 15s" trong màn hình để ra số liệu FPS/RAM', _isLandlord ? _openFeed : null),
-        _benchButton(Icons.photo_library, 'Ảnh công tơ (1.000 ảnh) + Tự so sánh',
-            'Lưới ảnh – thấy rõ nhất tác dụng tối ưu ảnh. Nút "Tự so sánh" tự đo 2 chế độ', _isLandlord
-                ? () => Navigator.push(context, MaterialPageRoute(builder: (_) => const MeterGalleryScreen()))
-                : null),
-        _benchButton(Icons.data_object, 'Đo parse JSON: UI thread vs compute()',
-            'Đo thời gian và số ms giao diện bị đứng', _isLandlord && _busy == null ? _benchJson : null),
-        _benchButton(Icons.sync, 'Đo tải lại dữ liệu: có / không ETag',
-            'So sánh dung lượng tải + thời gian khi dữ liệu không đổi', _isLandlord && _busy == null ? _benchEtag : null),
         _benchButton(Icons.cleaning_services, 'Xóa cache ảnh + database phụ',
-            'Làm trước mỗi lần đo để so sánh công bằng', _busy == null ? _clearCaches : null),
+            'Bài đo trên app thật đã tự xóa khi cần (lượt "lần đầu"); nút này để thử tay', _busy == null ? _clearCaches : null),
       ]);
 
   Widget _benchButton(IconData icon, String title, String sub, VoidCallback? onTap) => ListTile(

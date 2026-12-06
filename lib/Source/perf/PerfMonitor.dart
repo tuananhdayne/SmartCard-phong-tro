@@ -25,6 +25,10 @@ import 'PerfFlags.dart';
 /// Bộ đếm thô, code khác tăng trực tiếp.
 class PerfCounters {
   static int itemBuilds = 0;
+  /// Số lần build lại NỘI DUNG 1 dòng (đếm trong builder của dòng) – dùng cho phép đo "sửa 1 dòng".
+  static int rowBuilds = 0;
+  /// Màn đang mở đăng ký: "dữ liệu của 1 dòng vừa đổi" (vd khóa/mở 1 thẻ). Bài đo gọi hàm này sau pha cuộn.
+  static VoidCallback? updateOneItem;
 }
 
 class PerfSample {
@@ -155,6 +159,8 @@ class PerfMonitor {
   int _buildUs = 0;
   int _rasterUs = 0;
   int _worstUs = 0;
+  // Chẩn đoán: thời gian từng khung trong phiên ghi (in phân vị ra log khi dừng)
+  final List<int> _recBuild = [], _recRaster = [], _recTotal = [];
   DateTime _windowStart = DateTime.now();
 
   double get maxRss => _maxRss;
@@ -183,14 +189,46 @@ class PerfMonitor {
 
   void startRecording(String label) {
     start();
+    // Cửa sổ đo bắt đầu ĐÚNG lúc bắt đầu ghi (trước đây mẫu đầu tiên lẫn khung hình của giai đoạn trước)
+    _timer?.cancel();
+    _resetWindow();
+    _timer = Timer.periodic(interval, (_) => _tick());
     _recLabel = label;
+    _recBuild.clear(); _recRaster.clear(); _recTotal.clear();
     _rec = [];
     recording.value = true;
   }
 
+  /// Tạm dừng tính FPS (vd đang ĐỢI trang dữ liệu kế tiếp, màn hình đứng yên): thời gian + khung hình lúc dừng
+  /// không tính vào cửa sổ đo. Không có cái này thì giây "đứng đợi" bị tính thành FPS thấp -> sai.
+  void pauseFps() {
+    if (_pausedAt != null) return;
+    _pausedAt = DateTime.now();
+  }
+
+  void resumeFps() {
+    final p = _pausedAt;
+    if (p == null) return;
+    _pausedUs += DateTime.now().difference(p).inMicroseconds;
+    _pausedAt = null;
+  }
+
   PerfReport? stopRecording() {
+    // Cửa sổ dở dang cuối: tính nếu đủ dài (>= 0,5s), ngắn hơn thì bỏ (FPS của 0,2s rất nhiễu)
+    if (_rec != null && _activeSecs(DateTime.now()) >= 0.5) {
+      _tick();
+    }
     final rec = _rec;
     _rec = null;
+    String pc(List<int> l) {
+      if (l.isEmpty) return '-';
+      final x = List.of(l)..sort();
+      String q(double f) => (x[((x.length - 1) * f).round()] / 1000).toStringAsFixed(1);
+      return 'p50=${q(.5)} p90=${q(.9)} p99=${q(.99)} max=${q(1)}';
+    }
+    debugPrint('[FRAMES] n=${_recBuild.length} budget=${frameBudgetMs.toStringAsFixed(2)} '
+        'build ${pc(_recBuild)} | raster ${pc(_recRaster)} | total ${pc(_recTotal)}');
+    _recBuild.clear(); _recRaster.clear(); _recTotal.clear();
     recording.value = false;
     if (rec == null || rec.isEmpty) return null;
     final report = PerfReport(_recLabel, PerfFlags.modeLabel, rec);
@@ -202,11 +240,13 @@ class PerfMonitor {
   }
 
   void _onTimings(List<FrameTiming> timings) {
+    if (_pausedAt != null) return; // đang đợi dữ liệu, không tính
     final budgetUs = (frameBudgetMs * 1000).round();
     for (final t in timings) {
       final b = t.buildDuration.inMicroseconds;
       final r = t.rasterDuration.inMicroseconds;
       _frames++;
+      if (_rec != null) { _recBuild.add(b); _recRaster.add(r); _recTotal.add(t.totalSpan.inMicroseconds); }
       _buildUs += b;
       _rasterUs += r;
       final total = t.totalSpan.inMicroseconds;
@@ -217,7 +257,7 @@ class PerfMonitor {
 
   void _tick() {
     final now = DateTime.now();
-    final secs = now.difference(_windowStart).inMicroseconds / 1e6;
+    final secs = _activeSecs(now);
     double rss = -1;
     if (!kIsWeb) {
       try {
@@ -229,7 +269,7 @@ class PerfMonitor {
     final s = PerfSample(
       time: now,
       frames: _frames,
-      fps: secs <= 0 ? 0 : _frames / secs,
+      fps: secs <= 0.05 ? 0 : _frames / secs,
       buildMs: _frames == 0 ? 0 : _buildUs / _frames / 1000,
       rasterMs: _frames == 0 ? 0 : _rasterUs / _frames / 1000,
       worstMs: _worstUs / 1000,
@@ -249,7 +289,18 @@ class PerfMonitor {
     latest.value = s;
   }
 
+  DateTime? _pausedAt;
+  int _pausedUs = 0;
+
+  double _activeSecs(DateTime now) {
+    var paused = _pausedUs;
+    if (_pausedAt != null) paused += now.difference(_pausedAt!).inMicroseconds;
+    return (now.difference(_windowStart).inMicroseconds - paused) / 1e6;
+  }
+
   void _resetWindow() {
+    _pausedUs = 0;
+    if (_pausedAt != null) _pausedAt = DateTime.now();
     _frames = 0;
     _jank = 0;
     _buildUs = 0;

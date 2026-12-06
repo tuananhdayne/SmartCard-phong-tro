@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:qlpt_frontend/Source/scr/HomePage/User/UseScreen.dart';
+import 'package:qlpt_frontend/Source/scr/Login/CardQuetScreen.dart';
 import '../../api/Login/LoginAPI.dart';
 import '../../security/Security.dart';
 import '../HomePage/landlady/landladyScreen.dart';
@@ -221,7 +222,35 @@ class _LoginScreenState extends State<LoginScreen> {
                     ),
                   )
                 ],
-              )
+              ),
+
+              const Divider(height: 36),
+
+              // 8. Mở Trạm Quẹt Thẻ (Kiosk) không cần đăng nhập
+              OutlinedButton.icon(
+                style: OutlinedButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(vertical: 14),
+                  side: const BorderSide(color: Colors.green, width: 1.5),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                ),
+                onPressed: () {
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(builder: (_) => const CardQuetScreen()),
+                  );
+                },
+                icon: const Icon(Icons.contactless_rounded, color: Colors.green),
+                label: const Text(
+                  "TRẠM QUẸT THẺ (KIOSK)",
+                  style: TextStyle(
+                    color: Colors.green,
+                    fontWeight: FontWeight.bold,
+                    fontSize: 15,
+                  ),
+                ),
+              ),
             ],
           ),
         ),

@@ -102,7 +102,9 @@ class _MyCardScreenState extends State<MyCardScreen> with WidgetsBindingObserver
 
   Future<void> _rejectOtp(PendingOtp o) async {
     final ok = await CardDialogs.confirm(context, 'Không phải bạn?',
-        'Hủy yêu cầu ${o.typeLabel.toLowerCase()} ${CardDialogs.money(o.amount)}. Mã sẽ không dùng được nữa.');
+        o.isPinReset
+            ? 'Hủy yêu cầu đặt lại PIN thẻ. Nếu bạn không nhờ chủ trọ đặt lại PIN, hãy báo ngay cho chủ trọ.'
+            : 'Hủy yêu cầu ${o.typeLabel.toLowerCase()} ${CardDialogs.vnd(o.amount)}. Mã sẽ không dùng được nữa.');
     if (!ok || !mounted) return;
     try {
       await MyCardAPI.cancelOtp(o.requestId);
@@ -233,9 +235,12 @@ class _MyCardScreenState extends State<MyCardScreen> with WidgetsBindingObserver
           const Divider(height: 1),
           const ListTile(
             leading: Icon(Icons.info_outline, color: Colors.blueGrey),
-            title: Text('Ra vào cổng, tủ đồ: chỉ cần PIN thẻ.\nNạp tiền, thanh toán: cần thêm mã gửi về điện thoại này.',
+            title: Text('Mở cổng, tủ bưu kiện, mượn/trả đồ: quẹt thẻ + PIN ở máy quẹt.\n'
+                'Nạp tiền: luôn cần mã gửi về điện thoại này. Thanh toán: tùy cài đặt bên dưới.',
                 style: TextStyle(fontSize: 13)),
           ),
+          const Divider(height: 1),
+          _CardSettings(enabled: c.isActive),
           const Divider(height: 1),
           ListTile(
             leading: const Icon(Icons.password, color: Colors.green),
@@ -278,7 +283,7 @@ class _OtpCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = otp.isCredit ? Colors.green : Colors.deepOrange;
+    final color = otp.isPinReset ? Colors.blue : otp.isCredit ? Colors.green : Colors.deepOrange;
     final mm = secondsLeft ~/ 60;
     final ss = (secondsLeft % 60).toString().padLeft(2, '0');
     final code = otp.code.length == 6 ? '${otp.code.substring(0, 3)} ${otp.code.substring(3)}' : otp.code;
@@ -299,7 +304,7 @@ class _OtpCard extends StatelessWidget {
                 style: TextStyle(color: secondsLeft > 0 ? Colors.grey.shade700 : Colors.red)),
           ]),
           const SizedBox(height: 6),
-          Text('${otp.typeLabel} ${CardDialogs.money(otp.amount)}'
+          Text('${otp.isPinReset ? 'Chủ trọ đặt lại PIN thẻ' : '${otp.typeLabel} ${CardDialogs.vnd(otp.amount)}'}'
               '${otp.roomNumber == null ? '' : ' • phòng ${otp.roomNumber}'}'
               '${otp.source == null ? '' : ' • tại ${otp.source}'}'),
           const SizedBox(height: 8),
@@ -322,5 +327,131 @@ class _OtpCard extends StatelessWidget {
         ]),
       ),
     );
+  }
+}
+
+/// Bật/tắt OTP khi thanh toán + ỦY QUYỀN chức năng chạy khi mất server + tủ bưu kiện được giao.
+class _CardSettings extends StatefulWidget {
+  final bool enabled;
+
+  const _CardSettings({required this.enabled});
+
+  @override
+  State<_CardSettings> createState() => _CardSettingsState();
+}
+
+class _CardSettingsState extends State<_CardSettings> {
+  MyCardSettings? _s;
+  bool _saving = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    try {
+      final s = await MyCardAPI.settings();
+      if (mounted) setState(() => _s = s);
+    } catch (e) {
+      if (mounted) CardDialogs.toast(context, e.toString(), error: true);
+    }
+  }
+
+  Future<void> _save(String key, bool v, String okMsg, {String? confirmTitle, String? confirmMsg}) async {
+    if (confirmTitle != null && !await CardDialogs.confirm(context, confirmTitle, confirmMsg ?? '')) return;
+    setState(() => _saving = true);
+    try {
+      final s = await MyCardAPI.updateSettings({key: v});
+      if (!mounted) return;
+      setState(() => _s = s);
+      CardDialogs.toast(context, okMsg);
+    } catch (e) {
+      if (mounted) CardDialogs.toast(context, e.toString(), error: true);
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  Widget _offSwitch(String key, IconData icon, String title, String desc, bool value,
+      {String? confirmOnTitle, String? confirmOnMsg, String? subtitleOverride}) {
+    final s = _s;
+    return SwitchListTile(
+      key: ValueKey('offline-$key'),
+      secondary: Icon(icon, color: value ? Colors.teal : Colors.grey),
+      title: Text(title),
+      subtitle: Text(subtitleOverride ?? (value ? 'Cho phép khi mất server: $desc' : 'Tắt: mất server thì không dùng được')),
+      value: value,
+      onChanged: widget.enabled && s != null && !_saving
+          ? (v) => _save(key, v, '${v ? 'Đã cho phép' : 'Đã tắt'} "$title" khi mất server',
+              confirmTitle: v ? confirmOnTitle : null, confirmMsg: confirmOnMsg)
+          : null,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = _s;
+    if (s == null) return const Padding(padding: EdgeInsets.all(16), child: Center(child: CircularProgressIndicator()));
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      SwitchListTile(
+        key: const ValueKey('payment-otp-switch'),
+        secondary: const Icon(Icons.sms, color: Colors.deepOrange),
+        title: const Text('Yêu cầu mã OTP khi thanh toán'),
+        subtitle: Text(s.paymentOtpRequired
+            ? 'Đang bật: thanh toán cần OTP + nhập lại PIN (mất server thì KHÔNG thanh toán được)'
+            : 'Đang tắt: thanh toán chỉ cần nhập lại PIN'),
+        value: s.paymentOtpRequired,
+        onChanged: widget.enabled && !_saving
+            ? (v) => _save('paymentOtpRequired', v, v ? 'Đã BẬT OTP khi thanh toán' : 'Đã TẮT OTP khi thanh toán – chỉ cần PIN',
+                confirmTitle: v ? null : 'Tắt OTP khi thanh toán?',
+                confirmMsg: 'Khi tắt, thanh toán ở máy quẹt chỉ cần nhập lại PIN thẻ (không cần mã gửi về điện thoại).')
+            : null,
+      ),
+      const Divider(height: 1),
+      Padding(
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+        child: Text('DÙNG THẺ KHI SERVER MẤT KẾT NỐI', style: Theme.of(context).textTheme.labelLarge),
+      ),
+      Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        child: Text(
+          'Bạn tự quyết thẻ được làm gì khi máy quẹt không kết nối được server. Thẻ luôn cần PIN; '
+          'thẻ bị khóa thì không dùng được gì. Cài đặt được ghi vào chip khi bạn cắm thẻ vào cây lúc có mạng.',
+          style: const TextStyle(fontSize: 12, color: Colors.grey),
+        ),
+      ),
+      if (!s.chipUpToDate)
+        const Padding(
+          padding: EdgeInsets.fromLTRB(16, 8, 16, 0),
+          child: Row(children: [
+            Icon(Icons.sync_problem, color: Colors.orange, size: 18),
+            SizedBox(width: 6),
+            Expanded(child: Text('Chip chưa nhận cài đặt mới – cắm thẻ vào cây (lúc có mạng) để cập nhật',
+                style: TextStyle(fontSize: 12, color: Colors.orange))),
+          ]),
+        ),
+      _offSwitch('offlineGate', Icons.door_front_door, 'Mở cổng', 'thẻ + PIN + mã cửa', s.offlineGate),
+      _offSwitch('offlineLocker', Icons.markunread_mailbox, 'Mở tủ bưu kiện', 'thẻ + PIN, đúng tủ của bạn', s.offlineLocker),
+      _offSwitch('offlineItems', Icons.inventory_2, 'Mượn / trả đồ', 'thẻ + PIN, ghi lại và gửi server khi có mạng', s.offlineItems),
+      _offSwitch('offlinePin', Icons.password, 'Đổi PIN', 'chip tự kiểm PIN cũ', s.offlinePin),
+      _offSwitch('offlineInfo', Icons.badge, 'Xem thông tin thẻ', 'hiện họ tên, ảnh, số dư sau khi nhập PIN', s.offlineInfo),
+      _offSwitch('offlinePay', Icons.payments, 'Thanh toán hóa đơn', 'thẻ + PIN, chip trừ tiền và ký biên lai', s.offlinePay,
+          confirmOnTitle: 'Cho phép thanh toán khi mất server?',
+          confirmOnMsg: 'Khi server mất kết nối, máy quẹt có thể trừ tiền trong thẻ để trả hóa đơn chỉ bằng PIN '
+              '(chỉ khi bạn đã TẮT OTP thanh toán). Bạn có chắc chắn?',
+          subtitleOverride: !s.offlinePay
+              ? 'Tắt: mất server thì không thanh toán được'
+              : s.offlinePayEffective
+                  ? 'Cho phép khi mất server: thẻ + PIN'
+                  : 'Đã cho phép nhưng đang BẬT OTP => vẫn bắt buộc có server'),
+      const Divider(height: 1),
+      ListTile(
+        leading: const Icon(Icons.markunread_mailbox, color: Colors.indigo),
+        title: const Text('Tủ bưu kiện của tôi'),
+        subtitle: Text(s.lockers.isEmpty ? 'Chưa được chủ trọ giao tủ' : s.lockers.join('\n')),
+      ),
+    ]);
   }
 }

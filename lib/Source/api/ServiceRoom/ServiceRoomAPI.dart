@@ -30,15 +30,25 @@ class ServiceRoomAPI {
   }
 
   /// Trạng thái hóa đơn của MỌI phòng đang thuê trong 1 request (Map roomId -> summary rút gọn).
+  // Cùng 1 JSON (server trả 304 -> dùng lại bản trong máy) -> trả lại đúng Map cũ, màn hình biết để khỏi vẽ lại.
+  static Object? _lastBillJson;
+  static Map<int, RoomBillingSummary>? _lastBill;
+
+  static Map<int, RoomBillingSummary> _parseBilling(dynamic list) {
+    if (_lastBill != null && identical(list, _lastBillJson)) return _lastBill!;
+    final map = <int, RoomBillingSummary>{};
+    for (final j in list as List) {
+      final s = RoomBillingSummary.fromJson(Map<String, dynamic>.from(j as Map));
+      map[s.roomId] = s;
+    }
+    _lastBillJson = list;
+    _lastBill = map;
+    return map;
+  }
+
   static Future<Map<int, RoomBillingSummary>> getAllBillingStatus() async {
     try {
-      final List<dynamic> list = await SyncedApi.getJson('$_path/billing-status');
-      final map = <int, RoomBillingSummary>{};
-      for (final j in list) {
-        final s = RoomBillingSummary.fromJson(Map<String, dynamic>.from(j as Map));
-        map[s.roomId] = s;
-      }
-      return map;
+      return _parseBilling(await SyncedApi.getJson('$_path/billing-status'));
     } catch (e) {
       throw Exception(e.toString().replaceAll("Exception: ", ""));
     }
@@ -49,12 +59,7 @@ class ServiceRoomAPI {
     try {
       final list = await SyncedApi.peek('$_path/billing-status');
       if (list == null) return null;
-      final map = <int, RoomBillingSummary>{};
-      for (final j in list as List) {
-        final s = RoomBillingSummary.fromJson(Map<String, dynamic>.from(j as Map));
-        map[s.roomId] = s;
-      }
-      return map;
+      return _parseBilling(list);
     } catch (_) {
       return null;
     }

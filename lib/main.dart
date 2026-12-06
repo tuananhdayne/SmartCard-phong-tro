@@ -3,7 +3,10 @@ import 'package:flutter/material.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:qlpt_frontend/Source/scr/servicesGG/NotificationService.dart';
 import 'Source/scr/Login/LoginScreen.dart';
+import 'Source/api/API_total.dart';
+import 'Source/local/LocalDb.dart';
 import 'Source/perf/PerfFlags.dart';
+import 'Source/perf/NetCounter.dart';
 import 'Source/perf/PerfMonitor.dart';
 import 'Source/perf/PerfOverlay.dart';
 import 'Source/perf/real/RealBench.dart';
@@ -14,6 +17,9 @@ import 'firebase_options.dart';
 void main() async {
   // 1. Bắt buộc có dòng này
   WidgetsFlutterBinding.ensureInitialized();
+  NetCounter.install(); // Đếm mọi request HTTP của app (chỉ đếm, dùng cho bài đo trên app thật)
+  // Dò địa chỉ server (IP build / adb reverse / emulator) song song với khởi tạo Firebase
+  final hostReady = ApiTotal.resolveHost();
 
   // 2. Kiểm tra nền tảng an toàn (Không dùng dart:io nữa)
   bool isWindowsOrLinux = !kIsWeb &&
@@ -41,11 +47,15 @@ void main() async {
     print("Lỗi khởi tạo hệ thống: $e");
   }
 
+  await hostReady;
   // Cấu hình bật/tắt tối ưu + bảng FPS/RAM (màn "Hiệu năng & Demo")
   await PerfFlags.load();
-  // Lưu mọi phiên đo (tự động + thủ công) để vẽ biểu đồ so sánh
+  // Kết quả các lượt đo "tắt hẳn app rồi bật lại" (để vẽ biểu đồ so sánh)
   await RealBench.init();
   await RestartBench.prepareBoot(); // Bài đo "tắt hẳn app rồi bật lại": đặt chế độ CHƯA/ĐÃ tối ưu cho lượt này
+  // TỐI ƯU: mở sẵn database phụ (SQLite) song song với lúc vẽ khung hình đầu, để màn đầu tiên gọi API không phải
+  // chờ mở file DB (~100ms trên máy yếu) rồi mới được gửi request.
+  if (PerfFlags.etagLocalDb.value) LocalDb.warmUp();
 
   // 4. Chạy ứng dụng
   runApp(const MyApp());

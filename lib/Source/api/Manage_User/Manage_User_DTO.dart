@@ -90,6 +90,12 @@ class ManageUserDTO {
   String? role;
   String? status;
   List<RentedRoomInfo>? rentedRooms;
+  // Thông tin thẻ thông minh cần (sửa => server tự ghi lại xuống thẻ đang dùng)
+  String? dateOfBirth;     // yyyy-MM-dd
+  String? hometown;        // quê quán (ghi lên thẻ)
+  String? photoBase64;     // chỉ gửi lên khi đổi ảnh, server không trả về
+  bool? hasPhoto;
+  String? cardSyncMessage; // kết quả ghi lại xuống thẻ sau khi cập nhật
 
   ManageUserDTO({
     this.id,
@@ -100,6 +106,11 @@ class ManageUserDTO {
     this.role,
     this.status,
     this.rentedRooms,
+    this.dateOfBirth,
+    this.hometown,
+    this.photoBase64,
+    this.hasPhoto,
+    this.cardSyncMessage,
   });
 
   factory ManageUserDTO.fromJson(Map<String, dynamic> json) {
@@ -117,6 +128,10 @@ class ManageUserDTO {
       role: json['role'],
       status: json['status'],
       rentedRooms: roomsList,
+      dateOfBirth: json['dateOfBirth'],
+      hometown: json['hometown'],
+      hasPhoto: json['hasPhoto'],
+      cardSyncMessage: json['cardSyncMessage'],
     );
   }
 
@@ -127,6 +142,9 @@ class ManageUserDTO {
       'email': email,
       'phoneNumber': phoneNumber,
       'identityCard': identityCard,
+      'dateOfBirth': dateOfBirth,
+      'hometown': hometown,
+      if (photoBase64 != null) 'photoBase64': photoBase64,
       'role': role,
       'status': status,
     };

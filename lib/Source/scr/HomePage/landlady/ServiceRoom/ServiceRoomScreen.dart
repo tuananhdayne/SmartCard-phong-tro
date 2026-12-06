@@ -7,7 +7,6 @@ import 'package:qlpt_frontend/Source/api/Property/PropertyAPI.dart';
 import 'package:qlpt_frontend/Source/api/Property/PropertyDTO.dart';
 import 'package:qlpt_frontend/Source/api/ServiceRoom/ServiceRoomAPI.dart';
 import 'package:qlpt_frontend/Source/api/ServiceRoom/ServiceRoomDTO.dart';
-import 'package:qlpt_frontend/Source/perf/MeterGalleryScreen.dart';
 import 'package:qlpt_frontend/Source/perf/PerfFlags.dart';
 import 'package:qlpt_frontend/Source/perf/PerfMonitor.dart';
 
@@ -120,7 +119,8 @@ class _ServiceRoomScreenState extends State<ServiceRoomScreen> {
 
     final properties = await propsF; // lỗi -> catch ở hàm gọi
     if (!mounted) return;
-    setState(() {
+    // Server trả 304 -> cùng 1 danh sách đang hiện, không cần lọc + vẽ lại
+    if (!identical(properties, _allProperties) || _isLoading) setState(() {
       _allProperties = properties;
       _isLoading = false;
       _applyFilter();
@@ -132,6 +132,7 @@ class _ServiceRoomScreenState extends State<ServiceRoomScreen> {
       if (!_billingReady) _showSnackBar("Không tải được trạng thái hóa đơn, kéo xuống để thử lại", Colors.orange);
       return;
     }
+    if (identical(bill, _roomBillingMap) && _billingReady) return; // 304: trạng thái không đổi
     setState(() {
       _roomBillingMap = bill;
       _billingReady = true;
@@ -213,6 +214,7 @@ class _ServiceRoomScreenState extends State<ServiceRoomScreen> {
       }
 
       _displayProperties = filteredProperties;
+      _rebuildRows();
     });
   }
 
@@ -1024,39 +1026,67 @@ class _ServiceRoomScreenState extends State<ServiceRoomScreen> {
     if (_displayProperties.isEmpty) return Center(child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [Icon(Icons.home_work, size: 80, color: Colors.grey.shade300), const SizedBox(height: 16), const Text("Không tìm thấy khu trọ / phòng nào", style: TextStyle(color: Colors.grey))]));
     if (!PerfFlags.listBuilder.value) return _buildPropertyListLegacy();
 
-    // TỐI ƯU: CustomScrollView + SliverList.builder cho từng khu trọ.
-    // Bản cũ đặt cả 50–80 phòng vào children của ExpansionTile -> khu nào lướt tới là build hết mọi phòng 1 lúc (giật).
-    // Giờ chỉ build các phòng đang nằm trong khung nhìn, phòng cuộn khỏi màn hình được giải phóng.
-    final slivers = <Widget>[];
-    for (final property in _displayProperties) {
-      final hasDebtOrUnbilled = _propertyHasDebt(property);
-      final expanded = !_collapsed.contains(property.id);
-      slivers.add(SliverToBoxAdapter(child: _propertyHeader(property, hasDebtOrUnbilled, expanded)));
-      if (expanded) {
-        slivers.add(SliverList.builder(
-          addRepaintBoundaries: false,
-          itemCount: property.rooms.length,
-          itemBuilder: (context, i) {
-            PerfCounters.itemBuilds++;
-            return _roomTile(property, property.rooms[i]);
-          },
-        ));
-      }
-      slivers.add(const SliverToBoxAdapter(child: SizedBox(height: 12)));
-    }
-
+    // TỐI ƯU: 1 danh sách PHẲNG (header khu trọ + từng phòng là các dòng ngang hàng) với ListView.builder.
+    // Chỉ build các dòng đang nằm trong khung nhìn. (Bản trước dùng 1 SliverList cho MỖI khu trọ: header của cả
+    // 50 khu luôn được build + mỗi SliverList build ít nhất 1 phòng dù ở ngoài màn hình -> tốn hơn bản cũ.)
+    final rows = _rows;
     return RefreshIndicator(
       onRefresh: _fetchPropertiesAndBillingInfo,
-      child: CustomScrollView(
+      child: ListView.builder(
         physics: const AlwaysScrollableScrollPhysics(),
-        slivers: [
-          SliverPadding(
-            padding: const EdgeInsets.only(top: 10, bottom: 90, left: 16, right: 16),
-            sliver: SliverMainAxisGroup(slivers: slivers),
-          ),
-        ],
+        padding: const EdgeInsets.only(top: 10, bottom: 90, left: 16, right: 16),
+        addRepaintBoundaries: false,
+        itemCount: rows.length,
+        itemBuilder: (context, i) {
+          final r = rows[i];
+          if (r.room == null) {
+            return Padding(
+              padding: EdgeInsets.only(top: i == 0 ? 0 : 12),
+              child: _propertyHeader(r.property, _debtCache[r.property.id] ?? false, !_collapsed.contains(r.property.id)),
+            );
+          }
+          return _cachedRoomTile(r.property, r.room!);
+        },
       ),
     );
+  }
+
+  // TÁI SỬ DỤNG WIDGET DÒNG: dữ liệu 1 phòng (số phòng, trạng thái, giá, trạng thái hóa đơn) không đổi -> trả lại
+  // ĐÚNG widget cũ. Flutter thấy widget giống hệt (identical) thì bỏ qua build dòng đó. Nhờ vậy khi trạng thái hóa
+  // đơn về sau (hoặc server trả lại dữ liệu y hệt bản trong máy) chỉ các phòng THỰC SỰ đổi màu mới được vẽ lại.
+  final Map<int, ({String sig, Widget tile})> _tileCache = {};
+
+  Widget _cachedRoomTile(LandlordPropertyDTO property, LandlordRoomDTO room) {
+    final sum = _roomBillingMap[room.id];
+    final rented = room.status == 'RENTED';
+    // Phòng trống không phụ thuộc trạng thái hóa đơn; phòng đang thuê chỉ phụ thuộc 3 trường của summary
+    final bill = !rented ? '-' : '$_billingReady|${sum == null ? 'null' : '${sum.totalAmount == 0}|${sum.isPaidThisMonth}'}';
+    final sig = '${property.id}|${property.name}|${room.roomNumber}|${room.status}|${room.basePrice}|$bill';
+    final hit = _tileCache[room.id];
+    if (hit != null && hit.sig == sig) return hit.tile;
+    PerfCounters.itemBuilds++;
+    final tile = _roomTile(property, room);
+    _tileCache[room.id] = (sig: sig, tile: tile);
+    return tile;
+  }
+
+  /// Dòng của danh sách phẳng: room == null -> header khu trọ.
+  List<_Row> _rows = const [];
+  final Map<int, bool> _debtCache = {};
+
+  void _rebuildRows() {
+    _debtCache.clear();
+    final out = <_Row>[];
+    for (final p in _displayProperties) {
+      _debtCache[p.id] = _propertyHasDebt(p);
+      out.add(_Row(p, null));
+      if (!_collapsed.contains(p.id)) {
+        for (final r in p.rooms) {
+          out.add(_Row(p, r));
+        }
+      }
+    }
+    _rows = out;
   }
 
   bool _propertyHasDebt(LandlordPropertyDTO property) {
@@ -1079,7 +1109,10 @@ class _ServiceRoomScreenState extends State<ServiceRoomScreen> {
       ),
       child: ListTile(
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-        onTap: () => setState(() => expanded ? _collapsed.add(property.id) : _collapsed.remove(property.id)),
+        onTap: () => setState(() {
+          expanded ? _collapsed.add(property.id) : _collapsed.remove(property.id);
+          _rebuildRows();
+        }),
         leading: CircleAvatar(
           backgroundColor: hasDebtOrUnbilled ? Colors.red.shade100 : Colors.blue.shade50,
           child: Icon(Icons.maps_home_work, color: hasDebtOrUnbilled ? Colors.red : Colors.blueAccent),
@@ -1240,12 +1273,6 @@ class _ServiceRoomScreenState extends State<ServiceRoomScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: Colors.grey[100],
-      floatingActionButton: FloatingActionButton.extended(
-        heroTag: 'meter_gallery',
-        onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const MeterGalleryScreen())),
-        icon: const Icon(Icons.photo_library),
-        label: const Text('Ảnh công tơ'),
-      ),
       body: Column(
         children: [
           Container(
@@ -1304,4 +1331,11 @@ class _ServiceRoomScreenState extends State<ServiceRoomScreen> {
       ),
     );
   }
+}
+
+class _Row {
+  final LandlordPropertyDTO property;
+  final LandlordRoomDTO? room;
+
+  const _Row(this.property, this.room);
 }
