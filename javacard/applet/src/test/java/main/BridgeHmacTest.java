@@ -12,10 +12,11 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * Kiểm thử xác thực HMAC trên CardBridgeServer (B01-B07).
+ * Kiểm thử xác thực HMAC trên CardBridgeServer (B01-B07) và validate input của bridge (B08-B13).
  */
 class BridgeHmacTest {
 
@@ -118,6 +119,55 @@ class BridgeHmacTest {
         headers.put("X-Gateway-Signature", sig);
 
         assertEquals(403, sendPost(path, body, headers));
+    }
+
+    /** Gửi request ký đúng bằng khóa server<->đầu đọc, trả HTTP status. */
+    private static int signedPost(String path, String json) throws Exception {
+        byte[] body = json.getBytes(StandardCharsets.UTF_8);
+        long ts = System.currentTimeMillis();
+        Map<String, String> headers = new LinkedHashMap<>();
+        headers.put("X-Gateway-Timestamp", String.valueOf(ts));
+        headers.put("X-Gateway-Signature", CardService.sign(CardService.GATEWAY_SECRET, ts, "POST", path, body));
+        return sendPost(path, body, headers);
+    }
+
+    @Test
+    void b08_pinWithLettersRejected400() throws Exception {
+        assertEquals(400, signedPost("/bridge/card/pin/verify", "{\"pin\":\"12ab\"}"));
+    }
+
+    @Test
+    void b09_pinWrongLengthRejected400() throws Exception {
+        assertEquals(400, signedPost("/bridge/card/pin/verify", "{\"pin\":\"123\"}"));
+        assertEquals(400, signedPost("/bridge/card/pin/verify", "{\"pin\":\"123456789\"}"));
+        assertEquals(400, signedPost("/bridge/card/pin/verify", "{}"));
+    }
+
+    @Test
+    void b10_unknownAdminActionRejected400() throws Exception {
+        assertEquals(400, signedPost("/bridge/card/pin/admin", "{\"action\":\"FOO\",\"adminPayloadHex\":\"00\"}"));
+    }
+
+    @Test
+    void b11_invalidHexRejected() {
+        assertThrows(IllegalArgumentException.class, () -> CardService.hexToBytes("abc"));
+        assertThrows(IllegalArgumentException.class, () -> CardService.hexToBytes("zz"));
+        assertEquals(2, CardService.hexToBytes("0aFF").length);
+    }
+
+    @Test
+    void b12_oversizedBodyRejected413() throws Exception {
+        StringBuilder big = new StringBuilder("{\"imageHex\":\"");
+        while (big.length() <= CardBridgeServer.MAX_BODY_BYTES) big.append("00");
+        big.append("\"}");
+        assertEquals(413, signedPost("/bridge/card/image", big.toString()));
+    }
+
+    @Test
+    void b13_payPinInvalidAmountRejected400() throws Exception {
+        assertEquals(400, signedPost("/bridge/card/pay-pin", "{\"pin\":\"2703\",\"amount\":\"0\"}"));
+        assertEquals(400, signedPost("/bridge/card/pay-pin", "{\"pin\":\"2703\",\"amount\":\"30001\"}"));
+        assertEquals(400, signedPost("/bridge/card/pay-pin", "{\"pin\":\"2703\",\"amount\":\"abc\"}"));
     }
 
     private static int sendPost(String path, byte[] body, Map<String, String> headers) throws Exception {

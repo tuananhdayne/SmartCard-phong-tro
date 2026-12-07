@@ -96,6 +96,9 @@ public class CardService {
     public synchronized BridgeResult insertFile(String path) {
         if (path == null || path.trim().isEmpty()) return err(400, "Thiếu đường dẫn file thẻ", null, null);
         Path f = Paths.get(path.trim()).toAbsolutePath().normalize();
+        if (!f.getFileName().toString().toLowerCase().endsWith(".the")) {
+            return err(400, "Chỉ nhận file thẻ đuôi .the", null, null);
+        }
         if (activeSlot != null && !activeSlot.file.toAbsolutePath().normalize().equals(f)) {
             return err(409, "Khe đầu đọc đang có thẻ " + KhoThe.ten(activeSlot.file) + " – rút thẻ đó ra trước", "6985", null);
         }
@@ -357,6 +360,7 @@ public class CardService {
     }
 
     public synchronized BridgeResult verifyPin(String expectedUid, String pin) {
+        requirePin(pin, "PIN");
         BridgeResult chk = checkExpectedUid(expectedUid);
         if (chk != null) return chk;
 
@@ -374,6 +378,7 @@ public class CardService {
     }
 
     public synchronized BridgeResult changePin(String expectedUid, String oldPin, String newPin) {
+        requirePin(newPin, "PIN mới");
         BridgeResult v = verifyPin(expectedUid, oldPin);
         if (v.httpStatus != 200) return v;
 
@@ -387,11 +392,13 @@ public class CardService {
     }
 
     public synchronized BridgeResult adminPin(String expectedUid, String action, String adminPayloadHex) {
+        byte ins;
+        if ("RESET".equalsIgnoreCase(action)) ins = Config.INS_RESET_PIN;
+        else if ("LOCK".equalsIgnoreCase(action)) ins = Config.INS_LOCK_CARD;
+        else if ("UNBLOCK".equalsIgnoreCase(action)) ins = Config.INS_UNBLOCK_PIN;
+        else throw new IllegalArgumentException("action phải là RESET, LOCK hoặc UNBLOCK");
         BridgeResult chk = checkExpectedUid(expectedUid);
         if (chk != null) return chk;
-
-        byte ins = "RESET".equalsIgnoreCase(action) ? Config.INS_RESET_PIN
-                : "LOCK".equalsIgnoreCase(action) ? Config.INS_LOCK_CARD : Config.INS_UNBLOCK_PIN;
         ResponseAPDU res = tx(
                 new CommandAPDU(CLA, ins, 0, 0, hexToBytes(adminPayloadHex)));
         if (res.getSW() != 0x9000) {
@@ -566,6 +573,9 @@ public class CardService {
 
     /** Trả bằng PIN không cần server: chip tự kiểm cờ "không OTP", trừ số dư, ký biên lai bằng nonce tự sinh. */
     public synchronized BridgeResult payPin(String expectedUid, String pin, int amount) {
+        if (amount <= 0 || amount > Config.MAX_BALANCE) {
+            throw new IllegalArgumentException("Số tiền phải từ 1 đến " + Config.MAX_BALANCE);
+        }
         BridgeResult v = verifyPin(expectedUid, pin);
         if (v.httpStatus != 200) return v;
         byte[] a = {(byte) (amount >> 8), (byte) amount};
@@ -692,11 +702,22 @@ public class CardService {
     public static byte[] hexToBytes(String hex) {
         if (hex == null || hex.isEmpty()) return new byte[0];
         String s = hex.trim();
+        if (s.length() % 2 != 0 || !s.matches("[0-9A-Fa-f]*")) {
+            throw new IllegalArgumentException("Chuỗi hex không hợp lệ");
+        }
         byte[] out = new byte[s.length() / 2];
         for (int i = 0; i < out.length; i++) {
             out[i] = (byte) Integer.parseInt(s.substring(i * 2, i * 2 + 2), 16);
         }
         return out;
+    }
+
+    /** PIN thẻ: 4–8 chữ số (khớp Config.PIN_MIN_LEN..PIN_MAX_LEN). Sai định dạng => 400, không gửi xuống chip (không mất lượt thử). */
+    static String requirePin(String pin, String field) {
+        if (pin == null || !pin.matches("[0-9]{" + Config.PIN_MIN_LEN + "," + Config.PIN_MAX_LEN + "}")) {
+            throw new IllegalArgumentException(field + " phải gồm " + Config.PIN_MIN_LEN + "–" + Config.PIN_MAX_LEN + " chữ số");
+        }
+        return pin;
     }
 
     private static String swHex(int sw) {

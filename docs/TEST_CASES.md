@@ -55,6 +55,12 @@ Ký bằng `CardService.sign(CardService.GATEWAY_SECRET, ts, method, path, body)
 | B05 | Gửi **lại y nguyên** request B04 (cùng ts + chữ ký) trong vòng 60 giây | HTTP 401 (chống phát lại) |
 | B06 | Ký bằng `KIOSK_SECRET`, gọi path ngoài danh sách cây quẹt, vd `/bridge/card/credit` | HTTP 403 |
 | B07 | Không đặt `-Dbridge.host`, lấy địa chỉ bind của bridge | Là địa chỉ loopback (chỉ nghe localhost) |
+| B08 | `/bridge/card/pin/verify` với PIN `"12ab"` (ký đúng) | HTTP 400, không gửi xuống chip (không mất lượt thử) |
+| B09 | PIN `"123"`, `"123456789"`, thiếu PIN | HTTP 400 |
+| B10 | `/bridge/card/pin/admin` với `action` = `"FOO"` | HTTP 400 (trước đây tự hiểu là UNBLOCK) |
+| B11 | `CardService.hexToBytes("abc")`, `("zz")` | `IllegalArgumentException`; `"0aFF"` → 2 byte |
+| B12 | Body > 64KB | HTTP 413 |
+| B13 | `/bridge/card/pay-pin` amount `0`, `30001`, `"abc"` | HTTP 400 (trước đây `"abc"` → 500) |
 
 ## C. Backend `CardGatewaySigner` – file mới `backend/src/test/java/com/example/QLPT/TheThongMinh/BaoMat/CardGatewaySignerTest.java`
 

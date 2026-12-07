@@ -103,6 +103,10 @@ public class CardBridgeServer {
     private static void handle(HttpExchange ex, BridgeAction action) throws IOException {
         ex.getResponseHeaders().add("Content-Type", "application/json; charset=UTF-8");
         byte[] rawBody = readBytes(ex.getRequestBody());
+        if (rawBody == null) {
+            send(ex, 413, "{\"message\":\"Request quá lớn (tối đa " + MAX_BODY_BYTES / 1024 + "KB)\"}");
+            return;
+        }
 
         String idHeader = ex.getRequestHeaders().getFirst("X-Gateway-Id");
         String tsHeader = ex.getRequestHeaders().getFirst("X-Gateway-Timestamp");
@@ -124,6 +128,8 @@ public class CardBridgeServer {
         try {
             String bodyStr = new String(rawBody, StandardCharsets.UTF_8);
             res = action.run(bodyStr);
+        } catch (IllegalArgumentException e) { // input sai định dạng (PIN, hex, số tiền, action…) => 400, không phải lỗi bridge
+            res = new CardService.BridgeResult(400, "{\"message\":\"" + String.valueOf(e.getMessage()).replace("\\", "/").replace("\"", "'") + "\"}");
         } catch (Throwable e) { // Bắt cả Error để luôn trả lời, không để server chờ tới timeout
             res = new CardService.BridgeResult(500, "{\"message\":\"Lỗi bridge: " + String.valueOf(e.getMessage()).replace("\\", "/").replace("\"", "'") + "\"}");
         }
@@ -170,11 +176,18 @@ public class CardBridgeServer {
         }
     }
 
+    /** Ảnh thẻ tối đa 3KB => ~6KB hex; 64KB dư sức mà vẫn chặn request khổng lồ làm tràn RAM (đọc trước khi kiểm HMAC). */
+    static final int MAX_BODY_BYTES = 64 * 1024;
+
+    /** @return body, hoặc null nếu vượt MAX_BODY_BYTES. */
     private static byte[] readBytes(InputStream is) throws IOException {
         ByteArrayOutputStream baos = new ByteArrayOutputStream();
         byte[] buf = new byte[1024];
         int len;
-        while ((len = is.read(buf)) != -1) baos.write(buf, 0, len);
+        while ((len = is.read(buf)) != -1) {
+            if (baos.size() + len > MAX_BODY_BYTES) return null;
+            baos.write(buf, 0, len);
+        }
         return baos.toByteArray();
     }
 
