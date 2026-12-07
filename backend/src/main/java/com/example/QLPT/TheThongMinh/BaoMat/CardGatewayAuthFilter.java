@@ -27,6 +27,8 @@ import java.util.List;
 public class CardGatewayAuthFilter extends OncePerRequestFilter {
 
     public static final String PREFIX = "/api/card-gateway/";
+    /** Máy kiosk (màn quẹt thẻ ở cổng) – trước đây public, nay phải ký HMAC bằng khóa riêng của máy. */
+    public static final String KIOSK_PREFIX = "/api/kiosk/";
     private static final int MAX_BODY = 16 * 1024;
 
     private final CardGatewaySigner signer;
@@ -37,7 +39,8 @@ public class CardGatewayAuthFilter extends OncePerRequestFilter {
 
     @Override
     protected boolean shouldNotFilter(HttpServletRequest request) {
-        return !request.getRequestURI().startsWith(PREFIX);
+        String uri = request.getRequestURI();
+        return !uri.startsWith(PREFIX) && !uri.startsWith(KIOSK_PREFIX);
     }
 
     @Override
@@ -48,8 +51,9 @@ public class CardGatewayAuthFilter extends OncePerRequestFilter {
             reject(response, "Body quá lớn");
             return;
         }
-        // Cây quẹt chỉ vào được nhóm /terminal/** bằng khóa RIÊNG của cây; nhóm còn lại chỉ khóa server<->đầu đọc
-        String reason = request.getRequestURI().startsWith(PREFIX + "terminal/")
+        // Cây quẹt / kiosk chỉ vào được nhóm của mình bằng khóa RIÊNG của máy; nhóm còn lại chỉ khóa server<->đầu đọc
+        boolean kiosk = request.getRequestURI().startsWith(KIOSK_PREFIX);
+        String reason = kiosk || request.getRequestURI().startsWith(PREFIX + "terminal/")
                 ? signer.verifyTerminal(request.getHeader(CardGatewaySigner.H_ID), request.getHeader(CardGatewaySigner.H_TS),
                         request.getHeader(CardGatewaySigner.H_SIG), request.getMethod(), request.getRequestURI(), body)
                 : signer.verify(request.getHeader(CardGatewaySigner.H_TS), request.getHeader(CardGatewaySigner.H_SIG),
@@ -60,7 +64,7 @@ public class CardGatewayAuthFilter extends OncePerRequestFilter {
         }
         String gatewayId = request.getHeader(CardGatewaySigner.H_ID);
         var auth = new UsernamePasswordAuthenticationToken(gatewayId == null ? "card-gateway" : gatewayId, null,
-                List.of(new SimpleGrantedAuthority("ROLE_CARD_GATEWAY")));
+                List.of(new SimpleGrantedAuthority(kiosk ? "ROLE_KIOSK" : "ROLE_CARD_GATEWAY")));
         SecurityContextHolder.getContext().setAuthentication(auth);
         chain.doFilter(new CachedBodyRequest(request, body), response);
     }

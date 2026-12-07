@@ -42,6 +42,7 @@ Chỉ cần **một JDK 21** cho cả Java Card lẫn backend (Gradle 8.10 / Mav
 
 - Bridge chỉ nghe localhost. Cây quẹt chạy trên **máy khác** (vd. Windows gọi sang Linux): `./gradlew :applet:runBridge -Dbridge.host=0.0.0.0` và sửa `BridgeUrl` trong `terminal/MayQuetThe/mayquet.json`.
 - Mật khẩu Postgres khác `sagari`: đặt biến môi trường `SPRING_DATASOURCE_PASSWORD` trước khi chạy backend.
+- Màn "Quẹt thẻ" (kiosk) trong app ký HMAC bằng khóa máy `KIOSK-APP-01` (khai báo trong `app.card.terminal-secrets`). Máy thật: thêm khóa mới vào đó và build app với `--dart-define=KIOSK_ID=... --dart-define=KIOSK_SECRET=...`.
 - Gạch nợ tự động qua SePay: đặt API Key ở SePay (Webhook → Xác thực → API Key) và cùng giá trị vào biến môi trường `PAYMENT_SEPAY_WEBHOOK_API_KEY`. Chưa đặt thì webhook bị từ chối (401).
 - Backend log `LỖI KẾT NỐI FIREBASE` là bình thường (repo không kèm `firebase-service-account.json`) – chỉ mất thông báo đẩy.
 - App trên điện thoại thật: sửa `physicalDeviceIP` trong `mobile/lib/Source/api/API_total.dart` thành IP LAN của máy chạy backend.

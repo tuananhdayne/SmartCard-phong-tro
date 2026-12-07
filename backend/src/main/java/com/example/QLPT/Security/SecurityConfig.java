@@ -82,6 +82,7 @@ public class SecurityConfig {
                         .requestMatchers(EndpointConstants.LANDLORD_ENDPOINTS).hasRole("LANDLORD")
                         .requestMatchers(EndpointConstants.TENANT_ENDPOINTS).hasRole("TENANT")
                         .requestMatchers(EndpointConstants.CARD_GATEWAY_ENDPOINTS).hasRole("CARD_GATEWAY")
+                        .requestMatchers(EndpointConstants.KIOSK_ENDPOINTS).hasRole("KIOSK")
 
                         // Các request khác bắt buộc phải có token đăng nhập
                         .anyRequest().authenticated()

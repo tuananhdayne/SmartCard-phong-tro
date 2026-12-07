@@ -9,9 +9,9 @@
 > | 2 | Giá dịch vụ phòng nhận số âm | ✅ Đã sửa – `0ef259c` |
 > | 3 | Upload ảnh công tơ không kiểm loại/kích thước | ✅ Đã sửa – `0ef259c` |
 > | 4a | Kiosk không kiểm định dạng PIN | ✅ Đã sửa – `187aa2b` (kiểm tập trung ở CardBridgeClient) |
-> | 4b | `/api/kiosk/**` public, gọi được nạp tiền không cần xác thực máy | ⏳ Lỗi **phân quyền** – chờ quyết định thiết kế |
+> | 4b | `/api/kiosk/**` public, gọi được nạp tiền không cần xác thực máy | ✅ Đã sửa – kiosk ký HMAC khóa riêng của máy (commit kế tiếp sau `4d6606a`) |
 > | 5 | Chủ trọ đọc thẻ / kiểm PIN không kiểm định dạng | ✅ Đã sửa – `187aa2b` |
-> | 6 | Chủ trọ thấy toàn bộ khách thuê của chủ trọ khác | ⏳ Lỗi **phân quyền** – chờ quyết định thiết kế |
+> | 6 | Chủ trọ thấy toàn bộ khách thuê của chủ trọ khác | ✅ Đã sửa – `4d6606a` |
 > | 7 | Đồng bộ offline: mượn đồ khác khu, ghi giao dịch số âm | ✅ Đã sửa – `216fa27` |
 > | 8 | Biên lai ví không kiểm ngưỡng số dư | ✅ Đã sửa – `216fa27` |
 >

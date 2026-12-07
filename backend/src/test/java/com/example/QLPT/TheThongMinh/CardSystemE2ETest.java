@@ -147,6 +147,24 @@ class CardSystemE2ETest {
 
     /** Khóa HMAC của máy quẹt (đọc từ application.properties). */
     static String TSEC;
+    /** Khóa HMAC của máy kiosk KIOSK-APP-01. */
+    static String KSEC;
+
+    /** Gọi API kiosk: ký HMAC bằng khóa riêng của máy kiosk (kèm handshake như app). */
+    static Res kiosk(String method, String path, Object body) throws Exception {
+        byte[] b = body == null ? new byte[0] : OM.writeValueAsBytes(body);
+        long ts = System.currentTimeMillis();
+        String canonical = ts + "\n" + method + "\n" + path + "\n" + HexFormat.of().withUpperCase().formatHex(MessageDigest.getInstance("SHA-256").digest(b));
+        Mac mac = Mac.getInstance("HmacSHA256");
+        mac.init(new SecretKeySpec(KSEC.getBytes(StandardCharsets.UTF_8), "HmacSHA256"));
+        HttpRequest.Builder rb = HttpRequest.newBuilder(URI.create(API + path)).header("X-Gateway-Id", "KIOSK-APP-01")
+                .header("X-Gateway-Timestamp", String.valueOf(ts))
+                .header("X-Gateway-Signature", Base64.getEncoder().encodeToString(mac.doFinal(canonical.getBytes(StandardCharsets.UTF_8))))
+                .header("X-App-RSA-Payload", handshake());
+        if (body == null) rb.GET();
+        else rb.header("Content-Type", "application/json").POST(HttpRequest.BodyPublishers.ofByteArray(b));
+        return send(rb.build());
+    }
 
     /** Gọi API máy quẹt – nơi DUY NHẤT người thuê mở cổng / tủ / mượn-trả / thanh toán. */
     static Res term(String method, String path, Object body) throws Exception {
@@ -308,6 +326,9 @@ DELETE FROM users             WHERE email LIKE '%@e2e.test';
         String props = Files.readString(Path.of("src/main/resources/application.properties"));
         String priv = prop(props, "app.security.rsa-private-key");
         TSEC = prop(props, "app.card.terminal-secrets").replaceFirst("^[^=]+=", "").split(",")[0].trim(); // khóa riêng của cây
+        for (String kv : prop(props, "app.card.terminal-secrets").split(",")) {
+            if (kv.trim().startsWith("KIOSK-APP-01=")) KSEC = kv.trim().substring("KIOSK-APP-01=".length());
+        }
         RSAPrivateCrtKey pk = (RSAPrivateCrtKey) KeyFactory.getInstance("RSA").generatePrivate(new PKCS8EncodedKeySpec(Base64.getDecoder().decode(priv)));
         handshakeKey = KeyFactory.getInstance("RSA").generatePublic(new RSAPublicKeySpec(pk.getModulus(), pk.getPublicExponent()));
 
@@ -678,24 +699,26 @@ DELETE FROM users             WHERE email LIKE '%@e2e.test';
 
         // ---------------------------------------------------------------------------------
         sec("9. TRẠM KIOSK (đầu đọc ở cổng)");
-        Res scan = call("GET", "/api/kiosk/scan", null, null);
+        Res kNoSig = call("GET", "/api/kiosk/scan", null, null);
+        check("Kiosk không ký HMAC => 401", kNoSig.status() == 401, kNoSig.raw());
+        Res scan = kiosk("GET", "/api/kiosk/scan", null);
         check("Kiosk nhận ra thẻ 2 đang cắm", uid[1].equals(scan.get("cardUid").asText()) && scan.get("usable").asBoolean(), scan.raw());
-        Res kr = call("POST", "/api/kiosk/read-chip", null, Map.of("cardUid", uid[1], "pin", "2703"));
+        Res kr = kiosk("POST", "/api/kiosk/read-chip", Map.of("cardUid", uid[1], "pin", "2703"));
         check("Kiosk đọc chip bằng PIN (tên, ảnh, số dư)", kr.status() == 200 && kr.get("balance").asInt() == 2000
                 && kr.get("imageBase64").asText("").length() > 100, kr.raw());
-        Res krw = call("POST", "/api/kiosk/read-chip", null, Map.of("cardUid", uid[1], "pin", "0000"));
+        Res krw = kiosk("POST", "/api/kiosk/read-chip", Map.of("cardUid", uid[1], "pin", "0000"));
         check("Kiosk đọc chip sai PIN => từ chối", krw.status() >= 400, krw.raw());
         call("POST", "/api/landlady/cards/" + cardId[1] + "/pin/verify", ll, Map.of("pin", "2703"));
-        Res kaNo = call("POST", "/api/kiosk/access", null, Map.of("cardUid", uid[1], "pin", "2703", "action", "LOCKER_OPEN"));
+        Res kaNo = kiosk("POST", "/api/kiosk/access", Map.of("cardUid", uid[1], "pin", "2703", "action", "LOCKER_OPEN"));
         check("Kiosk: người thuê 2 chưa được giao tủ => không mở tủ", kaNo.status() == 400, kaNo.raw());
-        Res ka = call("POST", "/api/kiosk/access", null, Map.of("cardUid", uid[1], "pin", "2703", "action", "GATE_OPEN"));
+        Res ka = kiosk("POST", "/api/kiosk/access", Map.of("cardUid", uid[1], "pin", "2703", "action", "GATE_OPEN"));
         check("Kiosk mở cổng bằng PIN", ka.get("granted").asBoolean(), ka.raw());
-        Res kSpoof = call("POST", "/api/kiosk/access", null, Map.of("cardUid", uid[0], "pin", "2703", "action", "DOOR_IN"));
+        Res kSpoof = kiosk("POST", "/api/kiosk/access", Map.of("cardUid", uid[0], "pin", "2703", "action", "DOOR_IN"));
         check("Kiosk khai UID thẻ 1 nhưng đầu đọc cắm thẻ 2 => không mở", kSpoof.status() >= 400 || !kSpoof.get("granted").asBoolean(true), kSpoof.raw());
         Thread.sleep(15500);
-        Res ko = call("POST", "/api/kiosk/wallet/otp", null, Map.of("cardUid", uid[1], "type", "DEBIT", "amount", 700));
+        Res ko = kiosk("POST", "/api/kiosk/wallet/otp", Map.of("cardUid", uid[1], "type", "DEBIT", "amount", 700));
         String kc = tenantOtp(tenant[1], ko.get("requestId").asText());
-        Res ke = call("POST", "/api/kiosk/wallet/execute", null, Map.of("cardUid", uid[1], "type", "DEBIT", "amount", 700,
+        Res ke = kiosk("POST", "/api/kiosk/wallet/execute", Map.of("cardUid", uid[1], "type", "DEBIT", "amount", 700,
                 "requestId", ko.get("requestId").asText(), "otp", kc, "pin", "2703"));
         check("Kiosk thanh toán 700 (OTP + PIN) => còn 1.300", ke.get("balance").asInt() == 1300 && ke.get("macValid").asBoolean(), ke.raw());
 

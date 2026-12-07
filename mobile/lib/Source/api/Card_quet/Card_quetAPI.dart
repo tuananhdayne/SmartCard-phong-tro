@@ -1,6 +1,7 @@
 // Đường dẫn: lib/Source/api/Card_quet/Card_quetAPI.dart
 
 import 'dart:convert';
+import 'package:crypto/crypto.dart';
 import 'package:http/http.dart' as http;
 import 'package:qlpt_frontend/Source/api/API_total.dart';
 import 'package:qlpt_frontend/Source/api/SmartCard/SmartCardAPI.dart' show CardHttp;
@@ -88,20 +89,41 @@ class CardQuetAPI {
     return WalletResult.fromJson(CardHttp.map(data));
   }
 
-  // ============================ HTTP (Chỉ dùng publicHeaders) ============================
+  // ============================ HTTP ============================
+  // Máy kiosk ký mọi request bằng khóa RIÊNG của máy (server: app.card.terminal-secrets, CardGatewayAuthFilter):
+  //   HMAC-SHA256( timestamp \n METHOD \n path \n SHA256_HEX_HOA(body) ) -> Base64
+  // Khóa demo mặc định; máy thật build với:  --dart-define=KIOSK_ID=... --dart-define=KIOSK_SECRET=...
+  static const String _kioskId = String.fromEnvironment('KIOSK_ID', defaultValue: 'KIOSK-APP-01');
+  static const String _kioskSecret = String.fromEnvironment('KIOSK_SECRET',
+      defaultValue: '8fde5016f34411b4c0d36360d30663797f96e3f53531070e2e8e20893fa64cb5');
+
+  static Map<String, String> _signedHeaders(String method, String path, List<int> body) {
+    final ts = DateTime.now().millisecondsSinceEpoch.toString();
+    final bodyHash = sha256.convert(body).toString().toUpperCase();
+    final canonical = '$ts\n$method\n${Uri.parse(path).path}\n$bodyHash';
+    final sig = base64Encode(Hmac(sha256, utf8.encode(_kioskSecret)).convert(utf8.encode(canonical)).bytes);
+    return {
+      ...ApiTotal.publicHeaders,
+      'X-Gateway-Id': _kioskId,
+      'X-Gateway-Timestamp': ts,
+      'X-Gateway-Signature': sig,
+    };
+  }
+
   static Future<dynamic> _get(String path) async {
     final res = await http
-        .get(Uri.parse('${ApiTotal.baseUrl}$path'), headers: ApiTotal.publicHeaders)
+        .get(Uri.parse('${ApiTotal.baseUrl}$path'), headers: _signedHeaders('GET', path, const []))
         .timeout(_timeout);
     return CardHttp.handle(res.statusCode, res.bodyBytes);
   }
 
   static Future<dynamic> _post(String path, Map<String, dynamic> body) async {
+    final bytes = utf8.encode(jsonEncode(body)); // ký đúng các byte gửi đi
     final res = await http
         .post(
       Uri.parse('${ApiTotal.baseUrl}$path'),
-      headers: ApiTotal.publicHeaders,
-      body: jsonEncode(body),
+      headers: _signedHeaders('POST', path, bytes),
+      body: bytes,
     )
         .timeout(_timeout);
     return CardHttp.handle(res.statusCode, res.bodyBytes);

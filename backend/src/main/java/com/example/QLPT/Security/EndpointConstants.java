@@ -8,7 +8,6 @@ public class EndpointConstants {
     public static final String[] PUBLIC_ENDPOINTS = {
             "/api/auth/**",
             "/api/public/**",
-            "/api/kiosk/**",
             "/images/**",
             "/api/pay/sepay-webhook",
             "/uploads/**",
@@ -43,6 +42,11 @@ public class EndpointConstants {
     // ==========================================
     // 5. CARD GATEWAY (Card Bridge / đầu đọc thẻ – xác thực HMAC, không dùng JWT)
     // ==========================================
+    /** Máy kiosk: xác thực HMAC khóa riêng của máy (CardGatewayAuthFilter), không dùng JWT người dùng. */
+    public static final String[] KIOSK_ENDPOINTS = {
+            "/api/kiosk/**"
+    };
+
     public static final String[] CARD_GATEWAY_ENDPOINTS = {
             "/api/card-gateway/**"
     };

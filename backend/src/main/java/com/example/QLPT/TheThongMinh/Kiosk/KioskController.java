@@ -9,7 +9,7 @@ import org.springframework.web.bind.annotation.*;
 import java.util.Map;
 import java.util.function.Supplier;
 
-/** API cho Trạm Quẹt Thẻ (Kiosk / Terminal): /api/kiosk/** (đã mở trong PUBLIC_ENDPOINTS). */
+/** API cho Trạm Quẹt Thẻ (Kiosk / Terminal): /api/kiosk/** (ký HMAC bằng khóa riêng của máy – xem CardGatewayAuthFilter). */
 @RestController
 @RequestMapping("/api/kiosk")
 @RequiredArgsConstructor
