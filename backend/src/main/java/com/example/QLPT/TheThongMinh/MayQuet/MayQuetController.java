@@ -107,11 +107,22 @@ public class MayQuetController {
         return run(doorCode::forTerminal);
     }
 
-    /** Có mạng lại: máy quẹt gửi các lượt mở cổng lúc OFFLINE. */
+    /** "items" phải là mảng object, tối đa 500 bản ghi – sai kiểu => 400 thay vì ClassCastException (500). */
     @SuppressWarnings("unchecked")
+    static java.util.List<Map<String, Object>> offlineItems(Object raw) {
+        if (raw == null) return java.util.List.of();
+        if (!(raw instanceof java.util.List<?> list)) throw new IllegalArgumentException("items phải là mảng");
+        if (list.size() > 500) throw new IllegalArgumentException("Tối đa 500 bản ghi offline mỗi lần đồng bộ");
+        for (Object o : list) {
+            if (!(o instanceof Map)) throw new IllegalArgumentException("Mỗi bản ghi offline phải là object");
+        }
+        return (java.util.List<Map<String, Object>>) list;
+    }
+
+    /** Có mạng lại: máy quẹt gửi các lượt mở cổng lúc OFFLINE. */
     @PostMapping("/offline/sync")
     public ResponseEntity<?> offlineSync(@jakarta.validation.Valid @RequestBody Map<String, Object> body, Authentication auth) {
-        return run(() -> service.syncOffline((java.util.List<Map<String, Object>>) body.get("items"), terminal(auth)));
+        return run(() -> service.syncOffline(offlineItems(body.get("items")), terminal(auth)));
     }
 
     @PostMapping("/pin/change")

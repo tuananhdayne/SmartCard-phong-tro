@@ -201,11 +201,21 @@ public class LandlordManageService {
         if (dto.getAmenities() != null) room.setAmenities(dto.getAmenities());
 
         if (dto.getStatus() != null) {
+            Enum.RoomStatus st;
             try {
-                room.setStatus(Enum.RoomStatus.valueOf(dto.getStatus()));
+                st = Enum.RoomStatus.valueOf(dto.getStatus());
             } catch (IllegalArgumentException e) {
                 throw new RuntimeException("Trạng thái phòng không hợp lệ!");
             }
+            // Trạng thái phải khớp hợp đồng: RENTED <=> đang có hợp đồng ACTIVE
+            boolean coHopDong = contractRepository.findByRoomIdAndStatus(room.getId(), Enum.ContractStatus.ACTIVE).isPresent();
+            if (coHopDong && st != Enum.RoomStatus.RENTED) {
+                throw new RuntimeException("Phòng đang có hợp đồng hiệu lực – hãy kết thúc hợp đồng trước khi đổi trạng thái");
+            }
+            if (!coHopDong && st == Enum.RoomStatus.RENTED) {
+                throw new RuntimeException("Phòng chưa có hợp đồng – hãy gán người thuê thay vì đặt RENTED thủ công");
+            }
+            room.setStatus(st);
         }
 
         room.setUpdatedAt(LocalDateTime.now());
