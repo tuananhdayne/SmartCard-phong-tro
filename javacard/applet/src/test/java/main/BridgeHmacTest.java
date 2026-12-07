@@ -12,9 +12,10 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * Kiểm thử xác thực HMAC trên CardBridgeServer (B01-B06).
+ * Kiểm thử xác thực HMAC trên CardBridgeServer (B01-B07).
  */
 class BridgeHmacTest {
 
@@ -25,6 +26,17 @@ class BridgeHmacTest {
         if (!started) {
             CardBridgeServer.start(new CardService());
             started = true;
+        }
+    }
+
+    @Test
+    void b07_bridgeListensOnLoopbackByDefault() throws Exception {
+        String old = System.getProperty("bridge.host");
+        System.clearProperty("bridge.host");
+        try {
+            assertTrue(CardBridgeServer.bindAddress().getAddress().isLoopbackAddress());
+        } finally {
+            if (old != null) System.setProperty("bridge.host", old);
         }
     }
 

@@ -52,8 +52,9 @@ Ký bằng `CardService.sign(CardService.GATEWAY_SECRET, ts, method, path, body)
 | B02 | Header đúng nhưng timestamp lệch 61 giây | HTTP 401 |
 | B03 | Chữ ký đúng cho body A nhưng gửi body B | HTTP 401 |
 | B04 | Request hợp lệ | HTTP 200 |
-| B05 | Gửi **lại y nguyên** request B04 (cùng ts + chữ ký) trong vòng 60 giây | HTTP 401 (chống phát lại) — *dự đoán FAIL: bridge chưa có cache chữ ký đã dùng* |
+| B05 | Gửi **lại y nguyên** request B04 (cùng ts + chữ ký) trong vòng 60 giây | HTTP 401 (chống phát lại) |
 | B06 | Ký bằng `KIOSK_SECRET`, gọi path ngoài danh sách cây quẹt, vd `/bridge/card/credit` | HTTP 403 |
+| B07 | Không đặt `-Dbridge.host`, lấy địa chỉ bind của bridge | Là địa chỉ loopback (chỉ nghe localhost) |
 
 ## C. Backend `CardGatewaySigner` – file mới `backend/src/test/java/com/example/QLPT/TheThongMinh/BaoMat/CardGatewaySignerTest.java`
 

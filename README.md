@@ -40,6 +40,7 @@ Chỉ cần **một JDK 21** cho cả Java Card lẫn backend (Gradle 8.10 / Mav
 | 4. App | `cd mobile && flutter run -d chrome` (hoặc `-d linux`) | `flutter run -d chrome` (hoặc `-d windows`) |
 | 5. Cây quẹt thẻ | dùng `runTerminal` ở bước 2' | `cd terminal` → `dotnet run --project MayQuetThe` |
 
+- Bridge chỉ nghe localhost. Cây quẹt chạy trên **máy khác** (vd. Windows gọi sang Linux): `./gradlew :applet:runBridge -Dbridge.host=0.0.0.0` và sửa `BridgeUrl` trong `terminal/MayQuetThe/mayquet.json`.
 - Mật khẩu Postgres khác `sagari`: đặt biến môi trường `SPRING_DATASOURCE_PASSWORD` trước khi chạy backend.
 - Backend log `LỖI KẾT NỐI FIREBASE` là bình thường (repo không kèm `firebase-service-account.json`) – chỉ mất thông báo đẩy.
 - App trên điện thoại thật: sửa `physicalDeviceIP` trong `mobile/lib/Source/api/API_total.dart` thành IP LAN của máy chạy backend.

@@ -7,9 +7,12 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executors;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -22,8 +25,19 @@ public class CardBridgeServer {
         start(new CardService());
     }
 
+    /**
+     * Mặc định chỉ nghe localhost (server Spring Boot, cây quẹt, thẻ cứng đều chạy cùng máy).
+     * Cần cho máy khác gọi vào (vd. cây quẹt trên máy Windows khác): chạy với -Dbridge.host=0.0.0.0
+     */
+    static InetSocketAddress bindAddress() throws IOException {
+        String host = System.getProperty("bridge.host", "").trim();
+        return host.isEmpty()
+                ? new InetSocketAddress(InetAddress.getLoopbackAddress(), PORT)
+                : new InetSocketAddress(InetAddress.getByName(host), PORT);
+    }
+
     public static void start(CardService svc) throws IOException {
-        HttpServer server = HttpServer.create(new InetSocketAddress(PORT), 0);
+        HttpServer server = HttpServer.create(bindAddress(), 0);
 
         // Đầu đọc
         server.createContext("/bridge/status",          ex -> handle(ex, body -> svc.status()));
@@ -124,15 +138,25 @@ public class CardBridgeServer {
             "/bridge/status", "/bridge/reader/eject", "/bridge/card/pin/verify", "/bridge/card/read",
             "/bridge/card/pin/change", "/bridge/card/offline/get", "/bridge/card/pay-pin"));
 
+    private static final long MAX_SKEW_MS = 60_000L;
+    /** Chữ ký đã dùng (chống phát lại trong cửa sổ ±60s), giống CardGatewaySigner phía server. */
+    private static final Map<String, Long> USED_SIGNATURES = new ConcurrentHashMap<>();
+
     private static boolean verifyHmac(String secret, String tsHeader, String sigHeader, String method, String path, byte[] body) {
         if (tsHeader == null || sigHeader == null) return false;
         try {
             long ts = Long.parseLong(tsHeader);
-            if (Math.abs(System.currentTimeMillis() - ts) > 60_000L) return false;
+            long now = System.currentTimeMillis();
+            if (Math.abs(now - ts) > MAX_SKEW_MS) return false;
             String expected = CardService.sign(secret, ts, method, path, body);
-            return MessageDigest.isEqual(
+            if (!MessageDigest.isEqual(
                     expected.getBytes(StandardCharsets.UTF_8),
-                    sigHeader.getBytes(StandardCharsets.UTF_8));
+                    sigHeader.getBytes(StandardCharsets.UTF_8))) {
+                return false;
+            }
+            // Request hợp lệ chỉ được dùng 1 lần; giữ chữ ký 2×cửa sổ là đủ vì quá hạn thì đã bị chặn bởi timestamp
+            USED_SIGNATURES.entrySet().removeIf(e -> now - e.getValue() > 2 * MAX_SKEW_MS);
+            return USED_SIGNATURES.putIfAbsent(sigHeader, now) == null;
         } catch (Exception e) {
             return false;
         }
