@@ -79,6 +79,7 @@ public class MaPin extends ChucNang {
         baoMat.requireNotLocked(); // thẻ bị khóa trong chip: không nhận PIN (không trừ lượt)
         if (pin.getTriesRemaining() == (byte) 0) ISOException.throwIt(Config.SW_PIN_BLOCKED);
         if (len < Config.PIN_MIN_LEN || len > Config.PIN_MAX_LEN) ISOException.throwIt(ISO7816.SW_WRONG_LENGTH);
+        requireDigits(in, off, len); // PIN không phải số => từ chối TRƯỚC khi so, không mất lượt thử
         sha256.reset();
         sha256.doFinal(in, off, len, ramBuffer, (short) 0);
         if (!pin.check(ramBuffer, (short) 0, Config.HASH_LEN)) {
@@ -91,13 +92,17 @@ public class MaPin extends ChucNang {
     private void change(byte[] in, short off, short len) {
         requireValidated();
         if (len < Config.PIN_MIN_LEN || len > Config.PIN_MAX_LEN) ISOException.throwIt(ISO7816.SW_WRONG_LENGTH);
+        requireDigits(in, off, len);
+        sha256.reset();
+        sha256.doFinal(in, off, len, ramBuffer, (short) 0);
+        pin.update(ramBuffer, (short) 0, Config.HASH_LEN);
+    }
+
+    private static void requireDigits(byte[] in, short off, short len) {
         for (short i = 0; i < len; i++) {
             byte b = in[(short) (off + i)];
             if (b < '0' || b > '9') ISOException.throwIt(Config.SW_WRONG_DATA);
         }
-        sha256.reset();
-        sha256.doFinal(in, off, len, ramBuffer, (short) 0);
-        pin.update(ramBuffer, (short) 0, Config.HASH_LEN);
     }
 
     // ===== Dùng cho các chức năng khác =====

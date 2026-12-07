@@ -40,6 +40,7 @@ PIN vận chuyển mặc định: `2703`. `MAX_BALANCE = 30000`. Lệnh có ch�
 | A22 | Cờ offline có bit `PAY_PIN`, số dư 1000, PIN đã xác thực | `PAY_PIN` 100; kiểm chữ ký biên lai (`INS_PAY_PIN \|\| amount \|\| balance \|\| txCounter`, ký kèm nonce offline 16B trong response) | `9000`, số dư 900, chữ ký thẻ hợp lệ |
 | A23 | Đã cá nhân hóa | `SET_OFFLINE` có chữ ký với payload 129 byte (> `OFFLINE_MAX`) | Bị từ chối (SW khác `9000`), vùng offline cũ giữ nguyên |
 | A24 | Đã cá nhân hóa | Xin nonce, xin nonce **lần nữa**, rồi gửi lệnh ký bằng nonce **cũ** | SW `6988` (chỉ nonce mới nhất có hiệu lực) |
+| A25 | Đã cá nhân hóa | `VERIFY_PIN` với `"12ab"` | SW `6A80`, lượt thử vẫn 5, PIN đúng vẫn dùng được |
 
 ## B. Card Bridge HMAC – file mới `javacard/applet/src/test/java/main/BridgeHmacTest.java`
 

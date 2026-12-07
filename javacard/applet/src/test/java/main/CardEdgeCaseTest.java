@@ -404,6 +404,15 @@ class CardEdgeCaseTest {
         assertEquals(0x6988, a.send(Config.INS_CREDIT, cmdWithOldNonce, 256).getSW());
     }
 
+    @Test
+    void a25_verifyPinWithLettersRejectedWithoutDecrementingTries() {
+        assertEquals(0x9000, a.personalize());
+        assertEquals(0x6A80, a.verifyPin("12ab".getBytes(StandardCharsets.US_ASCII)));
+        ResponseAPDU tries = a.send(Config.INS_GET_TRIES, null, 1);
+        assertEquals(5, tries.getData()[0] & 0xFF);
+        assertEquals(0x9000, a.verifyPin(PIN));
+    }
+
     private static ResponseAPDU credit(Card c, int amount) throws Exception {
         byte[] n = c.nonce();
         ResponseAPDU r = c.send(Config.INS_CREDIT, c.signed(c.server, n, Config.INS_CREDIT, amountBytes(amount)), 256);
