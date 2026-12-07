@@ -1,0 +1,7 @@
+{
+  "ServerUrl": "http://127.0.0.1:8080",
+  "BridgeUrl": "http://127.0.0.1:8088",
+  "TerminalId": "MAY-QUET-01",
+  "TerminalSecret": "302a8f21e559825983bac68564d4e264bc7c5d4fc38f91e568c52af0401f0493",
+  "BridgeSecret": "00265758425de3d008f26847091869c48f1a2b0dea4d176c58785ac8cfcd479b"
+}
