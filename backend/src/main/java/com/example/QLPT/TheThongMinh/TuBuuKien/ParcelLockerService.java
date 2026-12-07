@@ -70,7 +70,9 @@ public class ParcelLockerService {
         if (req == null || req.getPropertyId() == null) throw new IllegalArgumentException("Chọn khu trọ");
         String number = req.getLockerNumber() == null ? "" : req.getLockerNumber().trim().toUpperCase();
         if (!number.matches("[A-Z0-9-]{1,10}")) throw new IllegalArgumentException("Số tủ gồm 1-10 ký tự chữ/số (VD: 01, A12)");
-        Property p = properties.findById(req.getPropertyId()).orElseThrow(() -> new IllegalArgumentException("Không tìm thấy khu trọ"));
+        Property p = properties.findById(req.getPropertyId())
+                .filter(x -> x.getDeletedAt() == null) // khu trọ đã xóa mềm coi như không tồn tại
+                .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy khu trọ"));
         if (!p.getLandlord().getEmail().equals(email())) throw new IllegalArgumentException("Bạn không có quyền với khu trọ này");
         if (lockers.existsByPropertyIdAndLockerNumber(p.getId(), number)) throw new IllegalArgumentException("Tủ số " + number + " đã tồn tại");
         ParcelLocker l = lockers.save(ParcelLocker.builder().property(p).lockerNumber(number).build());
