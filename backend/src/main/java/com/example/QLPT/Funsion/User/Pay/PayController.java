@@ -28,7 +28,12 @@ public class PayController {
     // 2. API Webhook - Cấu hình URL này lên hệ thống SePay (VD: https://domain-cua-ban.com/api/pay/sepay-webhook)
     @PostMapping("/sepay-webhook")
     public ResponseEntity<Map<String, Boolean>> handleSePayWebhook(
+            @RequestHeader(value = "Authorization", required = false) String authorization,
             @Valid @RequestBody PayDTO.SePayWebhookRequest request) {
+        // Endpoint public (SePay gọi vào) => bắt buộc đúng API Key, nếu không ai cũng POST được để gạch nợ hóa đơn
+        if (!payService.isAuthorizedWebhook(authorization)) {
+            return ResponseEntity.status(401).body(Map.of("success", false));
+        }
 
         // Gọi Service xử lý nghiệp vụ cộng tiền
         payService.processSePayWebhook(request);

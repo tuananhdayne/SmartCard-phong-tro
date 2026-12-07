@@ -36,6 +36,9 @@ public class PayDTO {
 
         private String referenceCode;
         private String description;
+
+        /** "in" = tiền vào, "out" = tiền ra (SePay luôn gửi). Chỉ "in" mới được gạch nợ. */
+        private String transferType;
     }
 
     // DTO trả về cho App/Web để hiển thị mã VietQR

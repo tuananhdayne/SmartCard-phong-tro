@@ -33,6 +33,26 @@ public class PayService {
     private String accountName;
 
     private final FcmNotificationService fcmNotificationService;
+
+    /**
+     * API Key cấu hình ở SePay (Webhook → Xác thực: API Key). SePay gửi header "Authorization: Apikey <key>".
+     * Để trống => TỪ CHỐI mọi webhook: endpoint này public, không có key thì ai cũng gạch nợ được hóa đơn.
+     */
+    @Value("${payment.sepay-webhook-api-key:}")
+    private String sepayWebhookApiKey;
+
+    /** So khớp header Authorization với API Key (thời gian hằng, không lộ độ dài khớp). */
+    public boolean isAuthorizedWebhook(String authorizationHeader) {
+        if (sepayWebhookApiKey == null || sepayWebhookApiKey.isBlank()) {
+            log.warn("Từ chối webhook SePay: chưa cấu hình payment.sepay-webhook-api-key");
+            return false;
+        }
+        if (authorizationHeader == null) return false;
+        String expected = "Apikey " + sepayWebhookApiKey.trim();
+        return java.security.MessageDigest.isEqual(
+                expected.getBytes(java.nio.charset.StandardCharsets.UTF_8),
+                authorizationHeader.trim().getBytes(java.nio.charset.StandardCharsets.UTF_8));
+    }
     // 1. Tạo thông tin VietQR cho hóa đơn
     public PayDTO.VietQRResponse generateVietQR(Long invoiceId) {
         Invoice invoice = soHuu.hoaDonNguoiThue(invoiceId);
@@ -72,6 +92,14 @@ public class PayService {
 
         log.info("Nhận Webhook từ SePay: Tiền vào = {}, Nội dung = {}", request.getAmountIn(), request.getTransactionContent());
 
+        if (request.getTransferType() != null && !"in".equalsIgnoreCase(request.getTransferType().trim())) {
+            log.info("Bỏ qua webhook SePay: giao dịch tiền RA (transferType={})", request.getTransferType());
+            return;
+        }
+        if (request.getAccountNumber() != null && !request.getAccountNumber().trim().equals(accountNo)) {
+            log.warn("Bỏ qua webhook SePay: tài khoản {} không phải tài khoản nhận tiền của hệ thống", request.getAccountNumber());
+            return;
+        }
         if (request.getAmountIn() == null || request.getAmountIn().compareTo(BigDecimal.ZERO) <= 0) {
             System.out.println("-> LỖI 1: Số tiền không hợp lệ (null hoặc <= 0). Hủy bỏ.");
             System.out.println("===================================================");
