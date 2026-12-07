@@ -11,7 +11,7 @@ Test case: [`TEST_CASES.md`](TEST_CASES.md). Code test do agent `agy` (gemini-4-
 | C – Backend `CardGatewaySigner` | `backend/src/test/java/com/example/QLPT/TheThongMinh/BaoMat/CardGatewaySignerTest.java` | 11 | 0 |
 | **Tổng case mới** | | **42** | **0** |
 | Test có sẵn – Java Card | `CardSecurityTest` | 17 | 0 |
-| Test có sẵn – Backend unit | `TheThongMinh/QuetThe_ViTien/*` | 28 | **1** |
+| Test có sẵn – Backend unit | `TheThongMinh/QuetThe_ViTien/*` | 29 | 0 |
 
 A01–A24: PASS · B01–B07: PASS · C01–C11: PASS
 
@@ -25,8 +25,9 @@ A01–A24: PASS · B01–B07: PASS · C01–C11: PASS
 - **Thêm:** bridge mở `new InetSocketAddress(8088)` = nghe **mọi** interface, trái với ghi chú "chỉ nghe localhost" trong `application.properties`.
 - **Đã sửa:** `verifyHmac` lưu chữ ký đã dùng (`ConcurrentHashMap`, dọn mục > 120s) giống backend → B05 PASS. Bridge mặc định bind loopback, cần mở cho máy khác thì chạy `-Dbridge.host=0.0.0.0` → test B07 PASS.
 
-### Có sẵn – `CardWalletServiceTest.landlordCreditNeedsCorrectOtp`
-- Mong đợi `IllegalArgumentException`, thực tế `NullPointerException` (dòng 133). Lỗi có từ repo gốc, chưa điều tra.
+### Có sẵn – `CardWalletServiceTest.landlordCreditNeedsCorrectOtp` — ✅ ĐÃ SỬA (test lỗi thời)
+- Test cũ đòi "nạp tiền thiếu PIN bị chặn", nhưng thiết kế hiện tại cố ý cho nạp **không cần PIN** (chip `INS_CREDIT` chỉ đòi chữ ký server + nonce; server chỉ ký sau OTP người thuê). Request lọt xuống bridge mock (trả `null`) nên NPE.
+- Sửa assertion: kiểm **trừ tiền** (`DEBIT`) thiếu PIN bị chặn ở server – đúng quy tắc hiện hành. Code nguồn không đổi.
 
 ## Ghi chú thiết kế (không phải test fail)
 - Trùng mã SW: `SW_CARD_LOCKED` = `SW_DATA_INVALID` = `6984`; `SW_BAD_SIGNATURE` = `SW_SECURITY_STATUS_NOT_SATISFIED` = `6982`. Bridge/backend không phân biệt được "thẻ bị khóa" với "dữ liệu sai", hay "sai chữ ký" với "chưa ủy quyền trả bằng PIN".

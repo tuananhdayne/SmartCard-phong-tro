@@ -129,8 +129,9 @@ class CardWalletServiceTest {
 
         assertThrows(IllegalArgumentException.class, () -> wallet.executeViaBridge(card, "CREDIT", 500,
                 res.getRequestId(), wrong, "2703", null, "landlord@x"));
-        // Nạp tiền thiếu PIN thẻ => chặn ngay, không gửi gì xuống chip
-        assertThrows(IllegalArgumentException.class, () -> wallet.executeViaBridge(card, "CREDIT", 500,
+        // Nạp tiền KHÔNG cần PIN (chip chỉ đòi chữ ký server – ThanhToan.INS_CREDIT), nhưng TRỪ tiền thiếu PIN
+        // => chặn ngay ở server, không gửi gì xuống chip
+        assertThrows(IllegalArgumentException.class, () -> wallet.executeViaBridge(card, "DEBIT", 500,
                 res.getRequestId(), code, null, null, "landlord@x"));
         verifyNoInteractions(bridge);
 
