@@ -1,0 +1,37 @@
+# Báo cáo kiểm thử – 2026-12-07
+
+Test case: [`TEST_CASES.md`](TEST_CASES.md). Code test do agent `agy` (gemini-4-hydrogen-high) viết, đã review assertion khớp đặc tả.
+
+## Tổng kết
+
+| Nhóm | File | Pass | Fail |
+|---|---|---|---|
+| A – Applet trên chip | `javacard/applet/src/test/java/main/CardEdgeCaseTest.java` | 24 | 0 |
+| B – Card Bridge HMAC | `javacard/applet/src/test/java/main/BridgeHmacTest.java` | 5 | **1** |
+| C – Backend `CardGatewaySigner` | `backend/src/test/java/com/example/QLPT/TheThongMinh/BaoMat/CardGatewaySignerTest.java` | 11 | 0 |
+| **Tổng case mới** | | **40** | **1** |
+| Test có sẵn – Java Card | `CardSecurityTest` | 17 | 0 |
+| Test có sẵn – Backend unit | `TheThongMinh/QuetThe_ViTien/*` | 28 | **1** |
+
+A01–A24: PASS · B01–B04, B06: PASS · C01–C11: PASS
+
+## Lỗi phát hiện
+
+### B05 – Card Bridge không chống phát lại request (lỗi code thật)
+- **Mong đợi:** gửi lại y nguyên một request đã ký (cùng timestamp + chữ ký) trong 60 giây → HTTP 401.
+- **Thực tế:** HTTP 200 – bridge chấp nhận lần hai.
+- **Nguyên nhân:** `CardBridgeServer.verifyHmac` chỉ kiểm timestamp ±60s và chữ ký, không lưu chữ ký đã dùng. Backend (`CardGatewaySigner`) thì có (`usedSignatures`, case C04 PASS).
+- **Ảnh hưởng:** ai bắt được 1 request trong 60s có thể lặp lại các lệnh **không** có nonce chip bảo vệ (`/bridge/reader/new-card`, `/reader/eject`, `/reader/reset`, `/reader/insert`…). Lệnh tiền / PIN / khóa thẻ vẫn an toàn vì chip đòi nonce dùng 1 lần (A10, A24 PASS).
+- **Thêm:** bridge mở `new InetSocketAddress(8088)` = nghe **mọi** interface, trái với ghi chú "chỉ nghe localhost" trong `application.properties`.
+- **Hướng sửa:** thêm `ConcurrentHashMap<String, Long>` chữ ký đã dùng (dọn mục > 120s) như backend; bind `InetAddress.getLoopbackAddress()`.
+
+### Có sẵn – `CardWalletServiceTest.landlordCreditNeedsCorrectOtp`
+- Mong đợi `IllegalArgumentException`, thực tế `NullPointerException` (dòng 133). Lỗi có từ repo gốc, chưa điều tra.
+
+## Ghi chú thiết kế (không phải test fail)
+- Trùng mã SW: `SW_CARD_LOCKED` = `SW_DATA_INVALID` = `6984`; `SW_BAD_SIGNATURE` = `SW_SECURITY_STATUS_NOT_SATISFIED` = `6982`. Bridge/backend không phân biệt được "thẻ bị khóa" với "dữ liệu sai", hay "sai chữ ký" với "chưa ủy quyền trả bằng PIN".
+- Javadoc `ThanhToan` ghi "Nạp: PIN đúng" nhưng code `INS_CREDIT` không đòi PIN (chỉ cần chữ ký server) – comment trong `xuLy` xác nhận đây là chủ ý; nên sửa Javadoc cho khớp.
+
+## Môi trường
+- Java Card: chạy lần đầu với JDK 11 + Gradle 6.6; đã chạy lại trên JDK 21 + Gradle 8.10.2 – kết quả y hệt (47 test, 1 fail = B05)
+- Backend: JDK 21 Temurin, Maven, Spring Boot 3.3.4 (unit test, không DB)

@@ -18,13 +18,39 @@ App Flutter ──REST/JWT──► Backend :8080 ◄── Cây quẹt thẻ (C
                        Card Bridge :8088 ──APDU──► Applet (jCardSim / thẻ thật)
 ```
 
+## Cài đặt (Windows & Linux)
+
+Chỉ cần **một JDK 21** cho cả Java Card lẫn backend (Gradle 8.10 / Maven wrapper tự tải về lần đầu).
+
+| Cần | Dùng cho | Ghi chú |
+|---|---|---|
+| JDK 21 (Temurin) | `javacard/`, `backend/` | đặt `JAVA_HOME` trỏ tới JDK 21 |
+| Docker (Desktop trên Windows) **hoặc** PostgreSQL 16+ | database | `docker compose up -d` dùng `docker-compose.yml` ở gốc |
+| Flutter SDK | `mobile/` | chỉ khi chạy app |
+| .NET 8 SDK | `terminal/` | **chỉ Windows** (WinForms) – trên Linux dùng `runTerminal` thay thế |
+
 ## Thứ tự chạy
 
-1. PostgreSQL, tạo database `qlpt_db`
-2. Bridge: `cd javacard && ./gradlew :applet:runBridge`
-3. Backend: `cd backend && ./mvnw spring-boot:run`
-4. App: `cd mobile && flutter run`
-5. Cây quẹt (Windows): `cd terminal && dotnet run --project MayQuetThe`
+| Bước | Linux / macOS | Windows (PowerShell / cmd) |
+|---|---|---|
+| 1. Database | `docker compose up -d` | `docker compose up -d` |
+| 2. Card Bridge :8088 | `cd javacard && ./gradlew :applet:runBridge` | `cd javacard` → `gradlew.bat :applet:runBridge` |
+| 2'. Bridge + giao diện đầu đọc | `./gradlew :applet:runTerminal` | `gradlew.bat :applet:runTerminal` |
+| 3. Backend :8080 | `cd backend && ./mvnw spring-boot:run` | `cd backend` → `mvnw.cmd spring-boot:run` |
+| 4. App | `cd mobile && flutter run -d chrome` (hoặc `-d linux`) | `flutter run -d chrome` (hoặc `-d windows`) |
+| 5. Cây quẹt thẻ | dùng `runTerminal` ở bước 2' | `cd terminal` → `dotnet run --project MayQuetThe` |
+
+- Mật khẩu Postgres khác `sagari`: đặt biến môi trường `SPRING_DATASOURCE_PASSWORD` trước khi chạy backend.
+- Backend log `LỖI KẾT NỐI FIREBASE` là bình thường (repo không kèm `firebase-service-account.json`) – chỉ mất thông báo đẩy.
+- App trên điện thoại thật: sửa `physicalDeviceIP` trong `mobile/lib/Source/api/API_total.dart` thành IP LAN của máy chạy backend.
+
+## Kiểm thử
+
+```bash
+cd javacard && ./gradlew :applet:test        # Windows: gradlew.bat :applet:test
+cd backend  && ./mvnw test                   # Windows: mvnw.cmd test  (test E2E cần DB)
+```
+Test case và kết quả: [`docs/TEST_CASES.md`](docs/TEST_CASES.md), [`docs/TEST_REPORT.md`](docs/TEST_REPORT.md).
 
 ## Lưu ý
 

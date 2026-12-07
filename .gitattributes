@@ -1,0 +1,7 @@
+# Script Unix luôn LF (CRLF làm hỏng ./gradlew, ./mvnw trên Linux); script Windows luôn CRLF
+gradlew        text eol=lf
+mvnw           text eol=lf
+*.sh           text eol=lf
+*.bat          text eol=crlf
+*.cmd          text eol=crlf
+*.ps1          text eol=crlf

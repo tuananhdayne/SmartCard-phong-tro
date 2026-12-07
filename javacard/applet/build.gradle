@@ -66,7 +66,7 @@ dependencies {
 
 task dumpClassPath(dependsOn: ['idea']) {
     doLast {
-        println "Gradle classpath:\n- " + configurations.compile.files*.name.join("\n- ")
+        println "Gradle classpath:\n- " + configurations.runtimeClasspath.files*.name.join("\n- ")
         println "-------\n"
         println "IDEA classpath: \n- " + file(project.name + ".iml").readLines()
                 .grep(~/.*"jar:.*/).collect { it.split("[\\/]")[-3].trim() }.join("\n- ")
@@ -84,7 +84,7 @@ task runBridge(type: JavaExec) {
     group = 'application'
     description = 'Chạy Card Bridge (HTTP 8088) kết nối Java Card với server Spring Boot'
     classpath = sourceSets.main.runtimeClasspath
-    main = 'main.CardBridgeServer'
+    mainClass = 'main.CardBridgeServer'
     systemProperties System.getProperties().findAll { it.key.toString().startsWith('bridge.') }
     standardInput = System.in
 }
@@ -94,7 +94,7 @@ task runTerminal(type: JavaExec) {
     group = 'application'
     description = 'Chạy Card Bridge kèm giao diện máy đầu cuối để test chức năng thẻ'
     classpath = sourceSets.main.runtimeClasspath
-    main = 'main.MainBackendGui'
+    mainClass = 'main.MainBackendGui'
     systemProperties System.getProperties().findAll { it.key.toString().startsWith('bridge.') }
     systemProperty 'bridge.gui', 'true'
     systemProperty 'file.encoding', 'UTF-8'
@@ -106,7 +106,7 @@ task runThe(type: JavaExec) {
     group = 'application'
     description = 'Cửa sổ 1 thẻ cứng: cắm vào / rút khỏi đầu đọc của cây quẹt'
     classpath = sourceSets.main.runtimeClasspath
-    main = 'main.TheCung'
+    mainClass = 'main.TheCung'
     systemProperties System.getProperties().findAll { it.key.toString().startsWith('bridge.') }
     systemProperty 'file.encoding', 'UTF-8'
 }
@@ -122,7 +122,7 @@ task taoTheMau(type: JavaExec) {
     group = 'application'
     description = 'Sản xuất sẵn 3 thẻ trắng để test, mỗi thẻ 1 file riêng'
     classpath = sourceSets.main.runtimeClasspath
-    main = 'main.TaoTheMau'
+    mainClass = 'main.TaoTheMau'
     systemProperties System.getProperties().findAll { it.key.toString().startsWith('bridge.') }
     systemProperty 'file.encoding', 'UTF-8'
 }

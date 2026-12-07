@@ -1,0 +1,15 @@
+# PostgreSQL cho backend – chạy được trên cả Windows (Docker Desktop) và Linux:  docker compose up -d
+services:
+  db:
+    image: postgres:17-alpine
+    container_name: qlpt-db
+    environment:
+      POSTGRES_DB: qlpt_db
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: sagari   # khớp spring.datasource.password trong backend/application.properties
+    ports:
+      - "5432:5432"
+    volumes:
+      - qlpt-data:/var/lib/postgresql/data
+volumes:
+  qlpt-data:
