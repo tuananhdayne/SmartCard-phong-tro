@@ -45,6 +45,15 @@ Chỉ cần **một JDK 21** cho cả Java Card lẫn backend (Gradle 8.10 / Mav
 - Backend log `LỖI KẾT NỐI FIREBASE` là bình thường (repo không kèm `firebase-service-account.json`) – chỉ mất thông báo đẩy.
 - App trên điện thoại thật: sửa `physicalDeviceIP` trong `mobile/lib/Source/api/API_total.dart` thành IP LAN của máy chạy backend.
 
+## Build CAP để nạp vào thẻ thật
+
+```bash
+cd javacard && ./gradlew :applet:buildJavaCard     # Windows: gradlew.bat :applet:buildJavaCard
+# => applet/build/javacard/applet.cap   (JC 3.0.4, AID applet 01FFFF0405060708090102)
+```
+Riêng bước này cần **JDK 11–19** (vd. JDK 17): CAP target JavaCard 3.0.4 đòi bytecode Java 7, JDK 20+ không còn sinh được.
+Các bước khác (test, bridge) vẫn chạy bằng JDK 21.
+
 ## Kiểm thử
 
 ```bash

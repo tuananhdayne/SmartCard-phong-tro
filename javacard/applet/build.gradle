@@ -179,6 +179,9 @@ javacard {
 
         //noinspection GroovyAssignabilityCheck
         cap {
+            // Chỉ đưa package applet (code chạy trên chip) vào CAP, không lấy code bridge chạy trên PC (main/)
+            sources 'src/main/java/applet'
+            defaultSources false
             packageName 'applet'
             version '0.1'
             aid '01:ff:ff:04:05:06:07:08:09'
@@ -191,6 +194,7 @@ javacard {
             targetsdk JC304
 
             // Override java bytecode version if needed.
+            // Target JC 3.0.4 cần bytecode 1.7 => buildJavaCard phải chạy bằng JDK 11-19 (JDK 20+ bỏ -source 7).
             // javaversion '1.7'
 
             //noinspection GroovyAssignabilityCheck

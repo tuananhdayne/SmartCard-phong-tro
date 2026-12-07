@@ -33,6 +33,11 @@ A01–A24: PASS · B01–B07: PASS · C01–C11: PASS
 - Trùng mã SW: `SW_CARD_LOCKED` = `SW_DATA_INVALID` = `6984`; `SW_BAD_SIGNATURE` = `SW_SECURITY_STATUS_NOT_SATISFIED` = `6982`. Bridge/backend không phân biệt được "thẻ bị khóa" với "dữ liệu sai", hay "sai chữ ký" với "chưa ủy quyền trả bằng PIN".
 - Javadoc `ThanhToan` ghi "Nạp: PIN đúng" nhưng code `INS_CREDIT` không đòi PIN (chỉ cần chữ ký server) – comment trong `xuLy` xác nhận đây là chủ ý; nên sửa Javadoc cho khớp.
 
+## Đã sửa: build CAP (`buildJavaCard`)
+- Thiếu `libs-sdks/jc304_kit` (SDK target) → đã thêm phần `lib/` + `api_export_files/` (3.8MB) từ martinpaljak/oracle_javacard_sdks.
+- Plugin đưa cả code bridge (`main/`, phụ thuộc jcardsim) vào CAP → giới hạn `sources 'src/main/java/applet'`.
+- Cần JDK 11–19 cho riêng bước này (bytecode 1.7). Kết quả: `applet.cap` 32KB, converter 0 lỗi.
+
 ## Môi trường
 - Java Card: chạy lần đầu với JDK 11 + Gradle 6.6; đã chạy lại trên JDK 21 + Gradle 8.10.2 – kết quả y hệt (47 test, 1 fail = B05)
 - Backend: JDK 21 Temurin, Maven, Spring Boot 3.3.4 (unit test, không DB)
