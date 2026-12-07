@@ -257,4 +257,16 @@ class CardWalletServiceTest {
                 new CardGatewayDTO.WalletOtpRequest(" ", "CREDIT", 1, null)));
         assertEquals(List.of(), otp.activeForTenant(10L));
     }
+
+    @Test
+    void receiptWithOutOfRangeBalanceOrCounterRejected() {
+        for (int bal : new int[]{-1, 30_001}) {
+            var req = CardGatewayDTO.WalletReceiptRequest.builder().requestId("x").balance(bal)
+                    .receiptSignatureHex("AB").build();
+            assertThrows(IllegalArgumentException.class, () -> wallet.receipt(req), "balance=" + bal);
+        }
+        var badCounter = CardGatewayDTO.WalletReceiptRequest.builder().requestId("x").balance(100)
+                .txCounter(70_000).receiptSignatureHex("AB").build();
+        assertThrows(IllegalArgumentException.class, () -> wallet.receipt(badCounter));
+    }
 }

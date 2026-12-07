@@ -113,6 +113,13 @@ public class CardWalletService {
         if (req.getBalance() == null || receiptSig(req.getReceiptSignatureHex(), req.getReceiptMacHex()) == null) {
             throw new IllegalArgumentException("Thiếu biên lai từ chip");
         }
+        // Số dư chip nằm trong 0..MAX (chip chặn vượt trần); txCounter là short không dấu
+        if (req.getBalance() < 0 || req.getBalance() > CardOtpService.MAX_AMOUNT) {
+            throw new IllegalArgumentException("Số dư trên biên lai không hợp lệ");
+        }
+        if (req.getTxCounter() != null && (req.getTxCounter() < 0 || req.getTxCounter() > 0xFFFF)) {
+            throw new IllegalArgumentException("Bộ đếm giao dịch trên biên lai không hợp lệ");
+        }
         CardOtpService.OtpRequest r = otp.takeAuthorized(req.getRequestId());
         try {
             SmartCard card = cardRepository.findById(r.cardId()).orElseThrow(() -> new IllegalArgumentException("Không tìm thấy thẻ"));

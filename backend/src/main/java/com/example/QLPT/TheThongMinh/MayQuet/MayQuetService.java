@@ -574,7 +574,16 @@ public class MayQuetService {
                     String ref = str(it.get("offlineRef"));
                     if (ref.isEmpty() || loanRepository.findByOfflineRef(ref).isPresent()) continue;
                     SharedItem item = itemRepository.findById(num(it.get("itemId"))).orElse(null);
-                    if (item == null) continue;
+                    // Cùng điều kiện với mượn online: vật dụng còn dùng và thuộc khu trọ của thẻ
+                    if (item == null || !Boolean.TRUE.equals(item.getActive()) || c.getRoom() == null
+                            || !item.getProperty().getId().equals(c.getRoom().getProperty().getId())) {
+                        canhBao.add("Bỏ qua lượt mượn offline " + ref + ": vật dụng không thuộc khu trọ của thẻ " + c.getCardUid());
+                        continue;
+                    }
+                    // Đồ đã bị lấy thật khi mất mạng => vẫn ghi nhận, nhưng báo chủ trọ nếu vượt số lượng
+                    if (loanRepository.countOpenOf(item.getId()) >= item.getQuantity()) {
+                        canhBao.add("\"" + item.getName() + "\" bị mượn vượt số lượng khi offline (thẻ " + c.getCardUid() + ")");
+                    }
                     loanRepository.save(ItemLoan.builder().item(item).card(c).tenantId(c.getTenant().getId())
                             .borrowedAt(thoiDiem(at)).borrowDevice(terminalId + " (offline)").offlineRef(ref).build());
                     logOffline(c, Enum.CardAccessAction.ITEM_BORROW, terminalId, "Mượn: " + item.getName(), at);
@@ -606,9 +615,13 @@ public class MayQuetService {
 
     /** Biên lai trả bằng PIN: kiểm chữ ký chip => ghi giao dịch => gạch nợ đúng hóa đơn (nếu còn nợ và đúng số tiền). */
     private String ghiThanhToanOffline(SmartCard c, Map<String, Object> it, String terminalId, String at) {
-        int amount = (int) num(it.get("amount"));
-        int balance = (int) num(it.get("balance"));
-        int counter = (int) num(it.get("txCounter"));
+        long amountL = num(it.get("amount")), balanceL = num(it.get("balance")), counterL = num(it.get("txCounter"));
+        // Thiếu trường / sai kiểu => num() trả -1: không ghi giao dịch rác (số âm) vào sổ
+        if (amountL < 1 || amountL > com.example.QLPT.TheThongMinh.QuetThe_ViTien.CardOtpService.MAX_AMOUNT || balanceL < 0 || balanceL > com.example.QLPT.TheThongMinh.QuetThe_ViTien.CardOtpService.MAX_AMOUNT
+                || counterL < 0 || counterL > 0xFFFF) {
+            return "Biên lai trả offline của thẻ " + c.getCardUid() + " thiếu/sai số liệu – bỏ qua";
+        }
+        int amount = (int) amountL, balance = (int) balanceL, counter = (int) counterL;
         if (cardTxRepository.existsByCardIdAndChipTxCounter(c.getId(), counter)) return null; // đã ghi rồi
         boolean hopLe = crypto.verifyReceipt(c.getPublicKeyModulus(), c.getPublicKeyExponent(), str(it.get("nonceHex")),
                 CardCrypto.INS_PAY_PIN, amount, balance, counter, str(it.get("receiptSignatureHex")));
