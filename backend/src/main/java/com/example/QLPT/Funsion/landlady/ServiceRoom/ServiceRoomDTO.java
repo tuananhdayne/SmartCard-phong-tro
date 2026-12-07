@@ -12,6 +12,7 @@ public class ServiceRoomDTO {
         private Long id;
         private String name;
         private String unit;
+        @DecimalMax(value = "100000000", message = "Đơn giá tối đa 100 triệu")
         private BigDecimal defaultPrice;
     }
 
@@ -21,7 +22,7 @@ public class ServiceRoomDTO {
         private String name;
         @NotBlank @Size(max = 255)
         private String unit;
-        @NotNull @PositiveOrZero
+        @NotNull @PositiveOrZero @DecimalMax(value = "100000000", message = "Đơn giá tối đa 100 triệu")
         private BigDecimal defaultPrice;
     }
 
@@ -31,7 +32,9 @@ public class ServiceRoomDTO {
         private Long serviceId;
         private String serviceName;
         private String unit;
+        @DecimalMax(value = "100000000", message = "Đơn giá tối đa 100 triệu")
         private BigDecimal defaultPrice;
+        @DecimalMax(value = "100000000", message = "Đơn giá tối đa 100 triệu")
         private BigDecimal customPrice;
         private BigDecimal appliedPrice;
     }
@@ -64,7 +67,7 @@ public class ServiceRoomDTO {
     public static class AssignRequest {
         @NotNull @Positive
         private Long serviceId;
-        @PositiveOrZero
+        @PositiveOrZero @DecimalMax(value = "100000000", message = "Đơn giá tối đa 100 triệu")
         private BigDecimal customPrice;
     }
 
@@ -74,21 +77,36 @@ public class ServiceRoomDTO {
         private String billingCycle;
         private LocalDate readingDate;
         private LocalDate dueDate;
-        @PositiveOrZero
+        @PositiveOrZero @DecimalMax(value = "1000000000", message = "Giá tối đa 1 tỷ")
         private BigDecimal newRoomPrice;
-        @PositiveOrZero
+        @PositiveOrZero @DecimalMax(value = "100000000", message = "Đơn giá tối đa 100 triệu")
         private BigDecimal newElecPrice;
-        @PositiveOrZero
+        @PositiveOrZero @DecimalMax(value = "100000000", message = "Đơn giá tối đa 100 triệu")
         private BigDecimal newWaterPrice;
-        @NotNull @PositiveOrZero
+        @NotNull @PositiveOrZero @Max(value = 99999999, message = "Chỉ số công tơ quá lớn")
         private Integer oldElectricity;
-        @NotNull @PositiveOrZero
+        @NotNull @PositiveOrZero @Max(value = 99999999, message = "Chỉ số công tơ quá lớn")
         private Integer newElectricity;
-        @NotNull @PositiveOrZero
+        @NotNull @PositiveOrZero @Max(value = 99999999, message = "Chỉ số công tơ quá lớn")
         private Integer oldWater;
-        @NotNull @PositiveOrZero
+        @NotNull @PositiveOrZero @Max(value = 99999999, message = "Chỉ số công tơ quá lớn")
         private Integer newWater;
         private Boolean isMeterReset;
+
+        /** Số mới >= số cũ (trừ khi thay công tơ) – nếu không lượng dùng âm => hóa đơn âm. */
+        @com.fasterxml.jackson.annotation.JsonIgnore
+        @AssertTrue(message = "Chỉ số mới không được nhỏ hơn chỉ số cũ (chọn \"thay công tơ\" nếu đã thay)")
+        public boolean isReadingsIncreasing() {
+            if (Boolean.TRUE.equals(isMeterReset)) return true;
+            return (oldElectricity == null || newElectricity == null || newElectricity >= oldElectricity)
+                    && (oldWater == null || newWater == null || newWater >= oldWater);
+        }
+
+        @com.fasterxml.jackson.annotation.JsonIgnore
+        @AssertTrue(message = "Hạn thanh toán không được trước ngày chốt số")
+        public boolean isDueAfterReading() {
+            return dueDate == null || readingDate == null || !dueDate.isBefore(readingDate);
+        }
     }
 
     @Getter @Setter @NoArgsConstructor @AllArgsConstructor @Builder
