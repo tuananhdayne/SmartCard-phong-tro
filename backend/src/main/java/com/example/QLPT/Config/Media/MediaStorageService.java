@@ -56,6 +56,11 @@ public class MediaStorageService {
         }
     }
 
+    /** Mã hóa lại thành JPEG (cạnh dài <= maxEdge): bỏ mọi dữ liệu lạ nhét trong file gốc, chỉ giữ điểm ảnh. */
+    public byte[] reencodeJpeg(BufferedImage img, int maxEdge) {
+        return jpeg(scale(img, maxEdge), 0.85f);
+    }
+
     /** Lưu bản server (<= 800px). Trả về đường dẫn tương đối để lưu DB. */
     public String saveCardPhoto(Long cardId, int version, BufferedImage img) {
         try {

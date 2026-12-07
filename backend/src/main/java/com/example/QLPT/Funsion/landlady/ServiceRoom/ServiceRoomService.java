@@ -38,6 +38,10 @@ public class ServiceRoomService {
     private final UtilityReadingRepository utilityReadingRepository;
     private final FcmNotificationService fcmNotificationService;
     private final com.example.QLPT.Security.KiemQuyenSoHuu soHuu; // phòng / dịch vụ / hóa đơn phải của mình
+    private final com.example.QLPT.Config.Media.MediaStorageService media; // kiểm tra + mã hóa lại ảnh công tơ
+
+    /** Giá dịch vụ riêng của phòng: không âm, tối đa 100 triệu/kỳ (chặn gõ nhầm số 0). */
+    static final BigDecimal MAX_SERVICE_PRICE = new BigDecimal("100000000");
 
     @PostConstruct
     public void initDefaultServices() {
@@ -302,6 +306,10 @@ public class ServiceRoomService {
 
     @Transactional
     public void updateCustomPrice(Long roomServiceId, BigDecimal newCustomPrice) {
+        if (newCustomPrice != null
+                && (newCustomPrice.signum() < 0 || newCustomPrice.compareTo(MAX_SERVICE_PRICE) > 0)) {
+            throw new IllegalArgumentException("Giá dịch vụ phải từ 0 đến 100.000.000");
+        }
         RoomService rs = soHuu.dichVuPhongCuaToi(roomServiceId);
         rs.setCustomPrice(newCustomPrice);
         roomServiceRepository.save(rs);
@@ -370,6 +378,8 @@ public class ServiceRoomService {
 
         String imageUrl = null;
         if (meterImage != null && !meterImage.isEmpty()) {
+            // Giải mã thật bằng ImageIO (<= 8MB, JPEG/PNG/WEBP) => file giả đuôi .jpg (HTML, script…) bị từ chối
+            java.awt.image.BufferedImage decoded = media.readUpload(meterImage);
             try {
                 String uploadDir = "uploads/meters/";
                 java.io.File dir = new java.io.File(uploadDir);
@@ -380,7 +390,8 @@ public class ServiceRoomService {
                 String fileName = "room_" + roomId + "_" + System.currentTimeMillis() + ".jpg";
                 java.io.File serverFile = new java.io.File(dir.getAbsolutePath() + java.io.File.separator + fileName);
 
-                meterImage.transferTo(serverFile);
+                // Ghi bản mã hóa lại, không ghi nguyên file người dùng gửi lên thư mục public /uploads
+                java.nio.file.Files.write(serverFile.toPath(), media.reencodeJpeg(decoded, 1600));
 
                 imageUrl = "http://localhost:8080/uploads/meters/" + fileName;
             } catch (Exception e) {
