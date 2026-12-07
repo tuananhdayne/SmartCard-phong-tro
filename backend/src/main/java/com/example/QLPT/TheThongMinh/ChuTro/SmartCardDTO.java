@@ -16,7 +16,9 @@ public class SmartCardDTO {
     @Data @NoArgsConstructor @AllArgsConstructor
     public static class IssueRequest {
         private Long roomId;           // Người thuê lấy theo hợp đồng ACTIVE của phòng
+        @jakarta.validation.constraints.Pattern(regexp = com.example.QLPT.Config.InputRules.NAME, message = com.example.QLPT.Config.InputRules.NAME_MSG)
         private String holderName;     // Bỏ trống => lấy họ tên tài khoản
+        @jakarta.validation.constraints.Past(message = "Ngày sinh phải là ngày trong quá khứ")
         private LocalDate dateOfBirth;  // Bỏ trống => lấy từ TenantProfile
         private LocalDate issuedDate;   // Bỏ trống => hôm nay
         private LocalDate expiryDate;   // Bỏ trống => ngày kết thúc hợp đồng
@@ -24,9 +26,13 @@ public class SmartCardDTO {
 
     @Data @NoArgsConstructor @AllArgsConstructor
     public static class UpdateInfoRequest {
+        @jakarta.validation.constraints.Pattern(regexp = com.example.QLPT.Config.InputRules.NAME, message = com.example.QLPT.Config.InputRules.NAME_MSG)
         private String holderName;
+        @jakarta.validation.constraints.Past(message = "Ngày sinh phải là ngày trong quá khứ")
         private LocalDate dateOfBirth;
+        @jakarta.validation.constraints.Future(message = "Ngày hết hạn phải ở tương lai")
         private LocalDate expiryDate;
+        @jakarta.validation.constraints.Pattern(regexp = com.example.QLPT.Config.InputRules.PIN, message = com.example.QLPT.Config.InputRules.PIN_MSG)
         private String pin;            // PIN của người thuê (chip kiểm) – bắt buộc
     }
 

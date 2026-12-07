@@ -120,7 +120,7 @@ public class MayQuetController {
     }
 
     @PostMapping("/pin/forgot")
-    public ResponseEntity<?> forgotPin(@RequestBody MayQuetDTO.ForgotPinRequest req) {
+    public ResponseEntity<?> forgotPin(@jakarta.validation.Valid @RequestBody MayQuetDTO.ForgotPinRequest req) {
         return run(() -> service.forgotPin(req));
     }
 

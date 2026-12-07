@@ -80,7 +80,7 @@ public class MyCardController {
     }
 
     @PostMapping("/pin/forgot")
-    public ResponseEntity<?> forgotPin(@RequestBody MyCardDTO.ForgotPinRequest req) {
+    public ResponseEntity<?> forgotPin(@jakarta.validation.Valid @RequestBody MyCardDTO.ForgotPinRequest req) {
         try {
             service.forgotPin(req);
             return ResponseEntity.ok(Map.of("message", "Đã đặt lại PIN thẻ"));

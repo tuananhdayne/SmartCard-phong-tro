@@ -17,9 +17,13 @@ public class MyCardDTO {
     @Data @NoArgsConstructor @AllArgsConstructor
     public static class ForgotPinRequest {
         private String cardUid; // bỏ trống = thẻ của tôi
+        @jakarta.validation.constraints.Pattern(regexp = com.example.QLPT.Config.InputRules.PIN, message = com.example.QLPT.Config.InputRules.PIN_MSG)
         private String initialPin;
+        @jakarta.validation.constraints.Pattern(regexp = com.example.QLPT.Config.InputRules.CCCD, message = com.example.QLPT.Config.InputRules.CCCD_MSG)
         private String identityNumber;
+        @jakarta.validation.constraints.Past(message = "Ngày sinh phải là ngày trong quá khứ")
         private java.time.LocalDate dateOfBirth;
+        @jakarta.validation.constraints.Pattern(regexp = com.example.QLPT.Config.InputRules.PIN, message = com.example.QLPT.Config.InputRules.PIN_MSG)
         private String newPin;
     }
 

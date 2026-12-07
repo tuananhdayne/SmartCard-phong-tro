@@ -13,15 +13,16 @@ import java.util.List;
 @Builder
 public class Manage_User_DTO {
     private Long id;
-    @Size(max = 255)
+    @Size(max = 255) @jakarta.validation.constraints.Pattern(regexp = com.example.QLPT.Config.InputRules.NAME, message = com.example.QLPT.Config.InputRules.NAME_MSG)
     private String fullName;
     @Email @Size(max = 255)
     private String email;
-    @Size(max = 255)
+    @Size(max = 255) @jakarta.validation.constraints.Pattern(regexp = com.example.QLPT.Config.InputRules.PHONE, message = com.example.QLPT.Config.InputRules.PHONE_MSG)
     private String phoneNumber;
-    @Size(max = 255)
+    @Size(max = 255) @jakarta.validation.constraints.Pattern(regexp = com.example.QLPT.Config.InputRules.CCCD, message = com.example.QLPT.Config.InputRules.CCCD_MSG)
     private String identityCard;
     private String role;
+    @jakarta.validation.constraints.Pattern(regexp = com.example.QLPT.Config.InputRules.USER_STATUS, message = com.example.QLPT.Config.InputRules.USER_STATUS_MSG)
     private String status;
 
     // ===== Thông tin thẻ thông minh cần (sửa ở đây => tự ghi lại xuống thẻ đang dùng) =====

@@ -114,6 +114,9 @@ public class Manage_User_Service {
         if (dto.getEmail() == null || dto.getEmail().isBlank()) {
             throw new IllegalArgumentException("Email is required");
         }
+        if (dto.getFullName() == null || dto.getFullName().isBlank()) {
+            throw new IllegalArgumentException("Họ tên không được để trống");
+        }
         if (userRepository.findByEmail(dto.getEmail()).isPresent()) {
             throw new RuntimeException("Email này đã tồn tại trong hệ thống!");
         }
@@ -139,9 +142,10 @@ public class Manage_User_Service {
     public Manage_User_DTO updateUser(Long id, Manage_User_DTO dto) {
         User existingUser = khachCuaToi(id);
 
-        existingUser.setFullName(dto.getFullName());
-        existingUser.setPhoneNumber(dto.getPhoneNumber());
-        existingUser.setIdentityNumber(dto.getIdentityCard());
+        // Chỉ ghi trường được gửi lên – thiếu field không được xóa trắng họ tên / SĐT / CCCD đang có
+        if (dto.getFullName() != null && !dto.getFullName().isBlank()) existingUser.setFullName(dto.getFullName().trim());
+        if (dto.getPhoneNumber() != null) existingUser.setPhoneNumber(dto.getPhoneNumber());
+        if (dto.getIdentityCard() != null) existingUser.setIdentityNumber(dto.getIdentityCard());
         existingUser.setUpdatedAt(LocalDateTime.now());
 
         // Vai trò KHÔNG đổi ở đây (chặn nâng khách thành chủ trọ / admin)

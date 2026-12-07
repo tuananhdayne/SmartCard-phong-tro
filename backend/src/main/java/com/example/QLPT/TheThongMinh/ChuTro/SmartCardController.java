@@ -104,7 +104,7 @@ public class SmartCardController {
 
     /** Cấp thẻ 1 chạm: chỉ cần roomId, mọi thông tin + ảnh lấy từ hồ sơ người thuê và hợp đồng. */
     @PostMapping("/issue/auto")
-    public ResponseEntity<?> issueAuto(@RequestBody SmartCardDTO.IssueRequest req) {
+    public ResponseEntity<?> issueAuto(@jakarta.validation.Valid @RequestBody SmartCardDTO.IssueRequest req) {
         SmartCardDTO.IssueRequest only = new SmartCardDTO.IssueRequest();
         only.setRoomId(req == null ? null : req.getRoomId());
         return run(() -> service.issue(only, null));
@@ -125,7 +125,7 @@ public class SmartCardController {
     }
 
     @PutMapping("/{id}/info")
-    public ResponseEntity<?> updateInfo(@PathVariable Long id, @RequestBody SmartCardDTO.UpdateInfoRequest req) {
+    public ResponseEntity<?> updateInfo(@PathVariable Long id, @jakarta.validation.Valid @RequestBody SmartCardDTO.UpdateInfoRequest req) {
         return run(() -> service.updateInfo(id, req));
     }
 
@@ -177,12 +177,20 @@ public class SmartCardController {
 
 
     // ============================ helpers ============================
+    private static final jakarta.validation.Validator VALIDATOR =
+            jakarta.validation.Validation.buildDefaultValidatorFactory().getValidator();
+
     private <T> T parse(String json, Class<T> type) {
+        T v;
         try {
-            return mapper.readValue(json, type);
+            v = mapper.readValue(json, type);
         } catch (Exception e) {
             throw new IllegalArgumentException("Dữ liệu JSON không hợp lệ");
         }
+        // Phần JSON trong multipart không qua @Valid => kiểm annotation thủ công
+        var loi = VALIDATOR.validate(v);
+        if (!loi.isEmpty()) throw new IllegalArgumentException(loi.iterator().next().getMessage());
+        return v;
     }
 
     /** Lỗi nghiệp vụ -> 400 (giống style các controller cũ); lỗi thẻ -> để CardBridgeExceptionHandler xử lý. */
