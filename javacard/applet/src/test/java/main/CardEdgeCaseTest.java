@@ -175,7 +175,7 @@ class CardEdgeCaseTest {
         assertEquals(0x9000, a.send(Config.INS_CREDIT, cmd, 256).getSW());
 
         int sw2 = a.send(Config.INS_CREDIT, cmd, 256).getSW();
-        assertTrue(sw2 == 0x6A88 || sw2 == 0x6982, "Replay CREDIT must return 6A88 or 6982, got 0x" + Integer.toHexString(sw2));
+        assertTrue(sw2 == 0x6A88 || sw2 == 0x6988, "Replay CREDIT must return 6A88 or 6988, got 0x" + Integer.toHexString(sw2));
         assertEquals(1000, readBalance(a));
     }
 
@@ -186,7 +186,7 @@ class CardEdgeCaseTest {
         for (int amt : invalidAmounts) {
             byte[] n = a.nonce();
             byte[] cmd = a.signed(a.server, n, Config.INS_CREDIT, amountBytes(amt));
-            assertEquals(0x6984, a.send(Config.INS_CREDIT, cmd, 256).getSW());
+            assertEquals(0x6A80, a.send(Config.INS_CREDIT, cmd, 256).getSW());
         }
         assertEquals(0, readBalance(a));
     }
@@ -401,7 +401,7 @@ class CardEdgeCaseTest {
         assertFalse(Arrays.equals(oldNonce, newNonce));
 
         byte[] cmdWithOldNonce = a.signed(a.server, oldNonce, Config.INS_CREDIT, amountBytes(100));
-        assertEquals(0x6982, a.send(Config.INS_CREDIT, cmdWithOldNonce, 256).getSW());
+        assertEquals(0x6988, a.send(Config.INS_CREDIT, cmdWithOldNonce, 256).getSW());
     }
 
     private static ResponseAPDU credit(Card c, int amount) throws Exception {

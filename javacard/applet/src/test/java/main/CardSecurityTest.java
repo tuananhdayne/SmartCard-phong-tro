@@ -109,7 +109,7 @@ class CardSecurityTest {
         assertEquals(0x6A88, a.send(Config.INS_ADMIN_AUTH, new byte[128], 0).getSW());
         // Chữ ký rác => từ chối
         a.nonce();
-        assertEquals(0x6982, a.send(Config.INS_ADMIN_AUTH, new byte[128], 0).getSW());
+        assertEquals(0x6988, a.send(Config.INS_ADMIN_AUTH, new byte[128], 0).getSW());
 
         byte[] n = a.nonce();
         assertEquals(0x9000, a.send(Config.INS_ADMIN_AUTH, a.signed(a.server, n, Config.INS_ADMIN_AUTH, new byte[0]), 0).getSW());
@@ -264,7 +264,7 @@ class CardSecurityTest {
         // 2. Server của thẻ KHÁC không mở được phiên ghi trên thẻ này
         Card b = new Card();
         byte[] n = a.nonce();
-        assertEquals(0x6982, a.send(Config.INS_ADMIN_AUTH, a.signed(b.server, n, Config.INS_ADMIN_AUTH, new byte[0]), 0).getSW());
+        assertEquals(0x6988, a.send(Config.INS_ADMIN_AUTH, a.signed(b.server, n, Config.INS_ADMIN_AUTH, new byte[0]), 0).getSW());
         assertEquals(0x6982, a.send(Config.INS_UPDATE_INFO, fake, 0).getSW());
 
         // 3. Sửa trộm thẳng vào bộ nhớ chip (lật 1 bit bản mã) => chip phát hiện, KHÔNG trả dữ liệu sai
@@ -288,17 +288,17 @@ class CardSecurityTest {
         a.verifyPin(PIN);
         assertEquals(0x6A88, a.send(Config.INS_CREDIT, cmd, 256).getSW());
         a.nonce();
-        assertEquals(0x6982, a.send(Config.INS_CREDIT, cmd, 256).getSW());
+        assertEquals(0x6988, a.send(Config.INS_CREDIT, cmd, 256).getSW());
 
         // Lệnh ký bằng khóa server của thẻ A không chạy trên thẻ B
         b.verifyPin(PIN);
         byte[] nb = b.nonce();
-        assertEquals(0x6982, b.send(Config.INS_CREDIT, a.signed(a.server, nb, Config.INS_CREDIT, new byte[]{0, 100}), 256).getSW());
+        assertEquals(0x6988, b.send(Config.INS_CREDIT, a.signed(a.server, nb, Config.INS_CREDIT, new byte[]{0, 100}), 256).getSW());
 
         // Dùng chữ ký NẠP cho lệnh TRỪ => sai (INS nằm trong dữ liệu ký)
         a.verifyPin(PIN);
         byte[] n2 = a.nonce();
-        assertEquals(0x6982, a.send(Config.INS_PAY_OFFLINE, a.signed(a.server, n2, Config.INS_CREDIT, new byte[]{0, 10}), 256).getSW());
+        assertEquals(0x6988, a.send(Config.INS_PAY_OFFLINE, a.signed(a.server, n2, Config.INS_CREDIT, new byte[]{0, 10}), 256).getSW());
     }
 
     @Test
@@ -456,11 +456,11 @@ class CardSecurityTest {
         a.nonce();
         byte[] forged = new byte[newPin.length + 128];
         System.arraycopy(newPin, 0, forged, 0, newPin.length);
-        assertEquals(0x6982, a.send(Config.INS_RESET_PIN, forged, 0).getSW());
-        assertEquals(0x6982, a.send(Config.INS_RESET_PIN, a.signed(b.server, a.nonce(), Config.INS_RESET_PIN, newPin), 0).getSW());
+        assertEquals(0x6988, a.send(Config.INS_RESET_PIN, forged, 0).getSW());
+        assertEquals(0x6988, a.send(Config.INS_RESET_PIN, a.signed(b.server, a.nonce(), Config.INS_RESET_PIN, newPin), 0).getSW());
         assertEquals(0x9000, a.verifyPin(PIN)); // vẫn là PIN vận chuyển
         // PIN không phải số => từ chối (dù có chữ ký)
-        assertEquals(0x6984, a.send(Config.INS_RESET_PIN, a.signed(a.server, a.nonce(), Config.INS_RESET_PIN, "12ab56".getBytes()), 0).getSW());
+        assertEquals(0x6A80, a.send(Config.INS_RESET_PIN, a.signed(a.server, a.nonce(), Config.INS_RESET_PIN, "12ab56".getBytes()), 0).getSW());
         // Server ký PIN ngẫu nhiên mới => PIN vận chuyển hết tác dụng
         assertEquals(0x9000, a.send(Config.INS_RESET_PIN, a.signed(a.server, a.nonce(), Config.INS_RESET_PIN, newPin), 0).getSW());
         assertEquals(0x63C4, a.verifyPin(PIN));
@@ -473,7 +473,7 @@ class CardSecurityTest {
     void changePinRequiresOldPinAndDigits() {
         assertEquals(0x6986, a.send(Config.INS_CHANGE_PIN, "1234".getBytes(), 0).getSW());
         a.verifyPin(PIN);
-        assertEquals(0x6984, a.send(Config.INS_CHANGE_PIN, "12ab".getBytes(), 0).getSW());
+        assertEquals(0x6A80, a.send(Config.INS_CHANGE_PIN, "12ab".getBytes(), 0).getSW());
         assertEquals(0x9000, a.send(Config.INS_CHANGE_PIN, "123456".getBytes(), 0).getSW());
         assertEquals(0x63C4, a.verifyPin(PIN));
         assertEquals(0x9000, a.verifyPin("123456".getBytes()));

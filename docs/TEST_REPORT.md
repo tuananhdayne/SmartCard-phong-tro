@@ -30,7 +30,7 @@ A01–A24: PASS · B01–B07: PASS · C01–C11: PASS
 - Sửa assertion: kiểm **trừ tiền** (`DEBIT`) thiếu PIN bị chặn ở server – đúng quy tắc hiện hành. Code nguồn không đổi.
 
 ## Ghi chú thiết kế (không phải test fail)
-- Trùng mã SW: `SW_CARD_LOCKED` = `SW_DATA_INVALID` = `6984`; `SW_BAD_SIGNATURE` = `SW_SECURITY_STATUS_NOT_SATISFIED` = `6982`. Bridge/backend không phân biệt được "thẻ bị khóa" với "dữ liệu sai", hay "sai chữ ký" với "chưa ủy quyền trả bằng PIN".
+- ✅ ĐÃ SỬA – trùng mã SW: trước đây `6984` = thẻ khóa **và** dữ liệu sai, `6982` = sai chữ ký **và** chưa đủ quyền. Nay mỗi mã một nghĩa: `6984` thẻ khóa · `6A80` dữ liệu sai · `6982` chưa đủ quyền · `6988` sai chữ ký/nonce (`Config.java`); `CardService.walletError` báo đúng thông điệp. Test cập nhật theo, 48/48 PASS.
 - Javadoc `ThanhToan` ghi "Nạp: PIN đúng" nhưng code `INS_CREDIT` không đòi PIN (chỉ cần chữ ký server) – comment trong `xuLy` xác nhận đây là chủ ý; nên sửa Javadoc cho khớp.
 
 ## Đã sửa: build CAP (`buildJavaCard`)

@@ -103,7 +103,7 @@ public class BaoMat extends ChucNang {
         if (state != Config.STATE_BLANK) ISOException.throwIt(Config.SW_WRONG_STATE);
         if (len <= Config.RSA_LEN || len > (short) (Config.RSA_LEN + 4)) ISOException.throwIt(ISO7816.SW_WRONG_LENGTH);
         byte[] buf = apdu.getBuffer();
-        if (buf[ISO7816.OFFSET_CDATA] == 0) ISOException.throwIt(ISO7816.SW_DATA_INVALID); // modulus phải đủ 1024 bit
+        if (buf[ISO7816.OFFSET_CDATA] == 0) ISOException.throwIt(Config.SW_WRONG_DATA); // modulus phải đủ 1024 bit
 
         JCSystem.beginTransaction();
         serverKey.setModulus(buf, ISO7816.OFFSET_CDATA, Config.RSA_LEN);
@@ -186,6 +186,6 @@ public class BaoMat extends ChucNang {
 
     public void requireAdmin() {
         requirePersonalized();
-        if (!flags[1]) ISOException.throwIt(ISO7816.SW_SECURITY_STATUS_NOT_SATISFIED);
+        if (!flags[1]) ISOException.throwIt(Config.SW_NOT_AUTHORIZED);
     }
 }

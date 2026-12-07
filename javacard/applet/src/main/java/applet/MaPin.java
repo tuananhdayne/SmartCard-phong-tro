@@ -56,7 +56,7 @@ public class MaPin extends ChucNang {
                 if (n < Config.PIN_MIN_LEN || n > Config.PIN_MAX_LEN) ISOException.throwIt(ISO7816.SW_WRONG_LENGTH);
                 for (short i = 0; i < n; i++) {
                     byte b = buf[(short) (ISO7816.OFFSET_CDATA + i)];
-                    if (b < '0' || b > '9') ISOException.throwIt(ISO7816.SW_DATA_INVALID);
+                    if (b < '0' || b > '9') ISOException.throwIt(Config.SW_WRONG_DATA);
                 }
                 sha256.reset();
                 sha256.doFinal(buf, ISO7816.OFFSET_CDATA, n, ramBuffer, (short) 0);
@@ -93,7 +93,7 @@ public class MaPin extends ChucNang {
         if (len < Config.PIN_MIN_LEN || len > Config.PIN_MAX_LEN) ISOException.throwIt(ISO7816.SW_WRONG_LENGTH);
         for (short i = 0; i < len; i++) {
             byte b = in[(short) (off + i)];
-            if (b < '0' || b > '9') ISOException.throwIt(ISO7816.SW_DATA_INVALID);
+            if (b < '0' || b > '9') ISOException.throwIt(Config.SW_WRONG_DATA);
         }
         sha256.reset();
         sha256.doFinal(in, off, len, ramBuffer, (short) 0);

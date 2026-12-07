@@ -66,8 +66,11 @@ public final class Config {
 
     // --- MÃ LỖI RIÊNG ---
     public static final short SW_PIN_BLOCKED      = (short) 0x6983;
-    public static final short SW_CARD_LOCKED      = (short) 0x6984; // Thẻ đang bị khóa trong chip
-    public static final short SW_BAD_SIGNATURE    = (short) 0x6982; // Chữ ký server sai / nonce sai
+    // Mỗi mã chỉ mang MỘT nghĩa để bridge/server báo lỗi đúng cho người dùng:
+    public static final short SW_CARD_LOCKED      = (short) 0x6984; // Thẻ đang bị khóa trong chip (ISO: dữ liệu tham chiếu không dùng được)
+    public static final short SW_BAD_SIGNATURE    = (short) 0x6988; // Chữ ký server sai / nonce sai (ISO: dữ liệu bảo mật sai)
+    public static final short SW_NOT_AUTHORIZED   = (short) 0x6982; // Chưa đủ quyền: chưa mở phiên Admin / chưa ủy quyền trả bằng PIN
+    public static final short SW_WRONG_DATA       = (short) 0x6A80; // Dữ liệu nhập sai: PIN không phải số, số tiền ngoài khoảng, khóa sai
     public static final short SW_NO_CHALLENGE     = (short) 0x6A88; // Chưa xin nonce (hoặc nonce đã dùng)
     public static final short SW_WRONG_STATE      = (short) 0x6A81; // Sai trạng thái vòng đời (trắng / đã cấp)
     public static final short SW_PIN_REQUIRED     = (short) 0x6986; // Chưa nhập PIN

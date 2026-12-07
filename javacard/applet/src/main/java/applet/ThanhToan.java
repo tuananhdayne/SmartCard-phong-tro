@@ -78,7 +78,7 @@ public class ThanhToan extends ChucNang {
         short payloadLen = baoMat.verifyServerCommand(buf, ISO7816.OFFSET_CDATA, len, ins);
         if (payloadLen != 2) ISOException.throwIt(ISO7816.SW_WRONG_LENGTH);
         short amount = Util.getShort(buf, ISO7816.OFFSET_CDATA);
-        if (amount <= 0 || amount > Config.MAX_BALANCE) ISOException.throwIt(ISO7816.SW_DATA_INVALID);
+        if (amount <= 0 || amount > Config.MAX_BALANCE) ISOException.throwIt(Config.SW_WRONG_DATA);
         return amount;
     }
 
@@ -114,12 +114,12 @@ public class ThanhToan extends ChucNang {
     private void payPin(APDU apdu, short len) {
         baoMat.requirePersonalized(); // thẻ bị khóa / còn trắng => từ chối
         if (offlineLen < 1 || (offline[0] & Config.OFFLINE_FLAG_PAY_PIN) == 0) {
-            ISOException.throwIt(ISO7816.SW_SECURITY_STATUS_NOT_SATISFIED); // người thuê bật OTP => phải có server
+            ISOException.throwIt(Config.SW_NOT_AUTHORIZED); // người thuê bật OTP => phải có server
         }
         if (len != 2) ISOException.throwIt(ISO7816.SW_WRONG_LENGTH);
         byte[] buf = apdu.getBuffer();
         short amount = Util.getShort(buf, ISO7816.OFFSET_CDATA);
-        if (amount <= 0 || amount > Config.MAX_BALANCE) ISOException.throwIt(ISO7816.SW_DATA_INVALID);
+        if (amount <= 0 || amount > Config.MAX_BALANCE) ISOException.throwIt(Config.SW_WRONG_DATA);
         if (balance < amount) ISOException.throwIt(ISO7816.SW_CONDITIONS_NOT_SATISFIED);
 
         JCSystem.beginTransaction();

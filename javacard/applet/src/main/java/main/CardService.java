@@ -571,7 +571,7 @@ public class CardService {
         byte[] a = {(byte) (amount >> 8), (byte) amount};
         ResponseAPDU res = tx(new CommandAPDU(CLA, Config.INS_PAY_PIN, 0, 0, a, 256));
         int sw = res.getSW();
-        if (sw == 0x6982) return err(403, "Thẻ bật OTP thanh toán – mất kết nối server nên không thanh toán được", swHex(sw), null);
+        if (sw == (Config.SW_NOT_AUTHORIZED & 0xFFFF)) return err(403, "Thẻ bật OTP thanh toán – mất kết nối server nên không thanh toán được", swHex(sw), null);
         if (sw == 0x6985) return err(422, "Số dư trên chip không đủ", swHex(sw), null);
         if (sw != 0x9000) return err(422, "Thanh toán bằng PIN bị chip từ chối", swHex(sw), null);
         byte[] d = res.getData();
@@ -611,7 +611,10 @@ public class CardService {
         switch (sw) {
             case 0x6985: return "Số dư trên thẻ không đủ";
             case 0x6A84: return "Vượt quá số dư tối đa trên thẻ (30.000)";
-            case 0x6982: return "Chữ ký server không hợp lệ (lệnh giả hoặc phát lại)";
+            case 0x6988: return "Chữ ký server không hợp lệ (lệnh giả hoặc phát lại)";
+            case 0x6982: return "Chưa đủ quyền thực hiện lệnh này trên thẻ";
+            case 0x6984: return "Thẻ đã bị KHÓA – liên hệ admin để mở khóa";
+            case 0x6A80: return "Dữ liệu gửi xuống thẻ không hợp lệ (số tiền / PIN)";
             case 0x6A88: return "Thiếu nonce từ thẻ – hãy thử lại";
             case 0x6986: return "Chưa xác thực PIN";
             case 0x6A81: return "Thẻ chưa được cấp (chưa cá nhân hóa)";
