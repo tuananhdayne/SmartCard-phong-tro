@@ -72,13 +72,24 @@ public class CardBridgeClient {
     }
 
     // ============================ THẺ ============================
+    /**
+     * PIN thẻ phải gồm 4-8 chữ số. Kiểm ở đây (mọi đường xuống chip đều qua class này: kiosk, chủ trọ, cây quẹt)
+     * để input rác bị chặn ngay ở server với lỗi rõ ràng, không đi tới bridge/chip.
+     */
+    public static String requirePin(String pin, String field) {
+        if (pin == null || !pin.trim().matches("[0-9]{4,8}")) {
+            throw new IllegalArgumentException(field + " phải gồm 4-8 chữ số");
+        }
+        return pin.trim();
+    }
+
     public JsonNode verifyPin(String uid, String pin) {
-        return post("/bridge/card/pin/verify", body(uid, "pin", pin));
+        return post("/bridge/card/pin/verify", body(uid, "pin", requirePin(pin, "PIN")));
     }
 
     public JsonNode changePin(String uid, String oldPin, String newPin) {
-        Map<String, Object> b = body(uid, "oldPin", oldPin);
-        b.put("newPin", newPin);
+        Map<String, Object> b = body(uid, "oldPin", requirePin(oldPin, "PIN cũ"));
+        b.put("newPin", requirePin(newPin, "PIN mới"));
         return post("/bridge/card/pin/change", b);
     }
 
@@ -113,7 +124,7 @@ public class CardBridgeClient {
     }
 
     public JsonNode readAll(String uid, String pin, boolean includeImage) {
-        Map<String, Object> b = body(uid, "pin", pin);
+        Map<String, Object> b = body(uid, "pin", requirePin(pin, "PIN"));
         b.put("includeImage", includeImage);
         return post("/bridge/card/read", b);
     }
@@ -130,13 +141,13 @@ public class CardBridgeClient {
     }
 
     public JsonNode debit(String uid, String pin, String payloadHex) {
-        Map<String, Object> b = body(uid, "pin", pin);
+        Map<String, Object> b = body(uid, "pin", requirePin(pin, "PIN"));
         b.put("payloadHex", payloadHex);
         return post("/bridge/card/debit", b);
     }
 
     public JsonNode balance(String uid, String pin) {
-        return post("/bridge/card/balance", body(uid, "pin", pin));
+        return post("/bridge/card/balance", body(uid, "pin", requirePin(pin, "PIN")));
     }
 
     // ============================ HTTP ============================
