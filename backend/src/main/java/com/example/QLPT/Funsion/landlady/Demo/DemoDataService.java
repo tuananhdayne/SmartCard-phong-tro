@@ -292,7 +292,7 @@ public class DemoDataService {
         boolean all = size <= 0;
         if (all) { page = 0; size = total; }
         size = clamp(size, 1, 50_000);
-        int from = Math.min(page * size, total);
+        int from = (int) Math.min((long) Math.max(0, page) * size, total); // long: tránh tràn số khi page lớn
         int to = Math.min(from + size, total);
 
         List<Map<String, Object>> items = new ArrayList<>(to - from);
@@ -329,7 +329,8 @@ public class DemoDataService {
     private final Map<Integer, byte[]> imageCache = new ConcurrentHashMap<>();
 
     public byte[] image(int id, int width) {
-        width = clamp(width, 200, 2400);
+        // Làm tròn về bội 200 => cache tối đa 24 mẫu x 12 cỡ = 288 ảnh (trước: ~52.000 key, quét width là đầy RAM)
+        width = clamp(Math.round(width / 200f) * 200, 200, 2400);
         int w = width, h = width * 3 / 4, variant = Math.floorMod(id, 24);
         return imageCache.computeIfAbsent(variant * 10_000 + width, k -> render(variant, w, h));
     }
