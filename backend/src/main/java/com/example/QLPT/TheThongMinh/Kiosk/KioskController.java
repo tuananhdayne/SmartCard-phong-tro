@@ -28,22 +28,22 @@ public class KioskController {
     }
 
     @PostMapping("/read-chip")
-    public ResponseEntity<?> readChip(@RequestBody KioskDTO.ReadChipRequest req) {
+    public ResponseEntity<?> readChip(@jakarta.validation.Valid @RequestBody KioskDTO.ReadChipRequest req) {
         return run(() -> service.readChip(req));
     }
 
     @PostMapping("/access")
-    public ResponseEntity<?> access(@RequestBody KioskDTO.AccessRequest req) {
+    public ResponseEntity<?> access(@jakarta.validation.Valid @RequestBody KioskDTO.AccessRequest req) {
         return run(() -> service.access(req));
     }
 
     @PostMapping("/wallet/otp")
-    public ResponseEntity<?> walletOtp(@RequestBody KioskDTO.WalletOtpRequest req) {
+    public ResponseEntity<?> walletOtp(@jakarta.validation.Valid @RequestBody KioskDTO.WalletOtpRequest req) {
         return run(() -> service.requestWalletOtp(req));
     }
 
     @PostMapping("/wallet/execute")
-    public ResponseEntity<?> walletExecute(@RequestBody KioskDTO.WalletExecuteRequest req) {
+    public ResponseEntity<?> walletExecute(@jakarta.validation.Valid @RequestBody KioskDTO.WalletExecuteRequest req) {
         return run(() -> service.executeWallet(req));
     }
 

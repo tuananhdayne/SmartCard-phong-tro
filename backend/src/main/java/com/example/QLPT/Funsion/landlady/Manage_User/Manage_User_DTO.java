@@ -32,6 +32,7 @@ public class Manage_User_DTO {
     private String hometown;        // quê quán (ghi lên thẻ)
     /** Chỉ gửi lên khi đổi ảnh (Base64 JPEG/PNG). Không bao giờ trả về. */
     @com.fasterxml.jackson.annotation.JsonProperty(access = com.fasterxml.jackson.annotation.JsonProperty.Access.WRITE_ONLY)
+    @jakarta.validation.constraints.Size(max = 11_200_000, message = "Ảnh tối đa 8MB")
     private String photoBase64;
     private Boolean hasPhoto;
     /** Kết quả ghi lại xuống thẻ sau khi cập nhật (null nếu không có thẻ). */

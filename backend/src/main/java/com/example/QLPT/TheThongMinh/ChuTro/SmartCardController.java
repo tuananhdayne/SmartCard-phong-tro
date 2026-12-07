@@ -113,7 +113,7 @@ public class SmartCardController {
     /** Ghi lại hồ sơ người thuê hiện tại (tên, ngày sinh, ảnh) xuống chip. */
     /** Ghi lại hồ sơ xuống chip – body {pin} của người thuê. */
     @PostMapping("/{id}/sync")
-    public ResponseEntity<?> sync(@PathVariable Long id, @RequestBody(required = false) SmartCardDTO.PinRequest req) {
+    public ResponseEntity<?> sync(@PathVariable Long id, @jakarta.validation.Valid @RequestBody(required = false) SmartCardDTO.PinRequest req) {
         return run(() -> service.syncCard(id, req == null ? null : req.getPin()));
     }
 
@@ -136,18 +136,18 @@ public class SmartCardController {
     }
 
     @PutMapping("/{id}/status")
-    public ResponseEntity<?> status(@PathVariable Long id, @RequestBody SmartCardDTO.StatusRequest req) {
+    public ResponseEntity<?> status(@PathVariable Long id, @jakarta.validation.Valid @RequestBody SmartCardDTO.StatusRequest req) {
         return run(() -> service.setStatus(id, req.getStatus(), req.getPin()));
     }
 
     // ============================ CHIP / PIN ============================
     @PostMapping("/{id}/read")
-    public ResponseEntity<?> read(@PathVariable Long id, @RequestBody SmartCardDTO.PinRequest req) {
+    public ResponseEntity<?> read(@PathVariable Long id, @jakarta.validation.Valid @RequestBody SmartCardDTO.PinRequest req) {
         return run(() -> service.readCard(id, req.getPin(), !Boolean.FALSE.equals(req.getIncludeImage())));
     }
 
     @PostMapping("/{id}/pin/verify")
-    public ResponseEntity<?> verifyPin(@PathVariable Long id, @RequestBody SmartCardDTO.PinRequest req) {
+    public ResponseEntity<?> verifyPin(@PathVariable Long id, @jakarta.validation.Valid @RequestBody SmartCardDTO.PinRequest req) {
         return run(() -> service.verifyPin(id, req.getPin()));
     }
 
@@ -159,19 +159,19 @@ public class SmartCardController {
 
     /** Đặt lại PIN bước 2: nhập mã người thuê đọc => PIN ngẫu nhiên mới (hiện 1 lần). */
     @PostMapping("/{id}/pin/reset/confirm")
-    public ResponseEntity<?> resetPinConfirm(@PathVariable Long id, @RequestBody SmartCardDTO.PinResetConfirm req) {
+    public ResponseEntity<?> resetPinConfirm(@PathVariable Long id, @jakarta.validation.Valid @RequestBody SmartCardDTO.PinResetConfirm req) {
         return run(() -> service.confirmPinReset(id, req));
     }
 
     // ============================ VÍ ============================
     /** Gửi OTP về điện thoại người thuê; body {type: CREDIT|DEBIT, amount}. */
     @PostMapping("/{id}/wallet/otp")
-    public ResponseEntity<?> walletOtp(@PathVariable Long id, @RequestBody SmartCardDTO.WalletOtpRequest req) {
+    public ResponseEntity<?> walletOtp(@PathVariable Long id, @jakarta.validation.Valid @RequestBody SmartCardDTO.WalletOtpRequest req) {
         return run(() -> service.walletOtp(id, req));
     }
 
     @PostMapping("/{id}/credit")
-    public ResponseEntity<?> credit(@PathVariable Long id, @RequestBody SmartCardDTO.AmountRequest req) {
+    public ResponseEntity<?> credit(@PathVariable Long id, @jakarta.validation.Valid @RequestBody SmartCardDTO.AmountRequest req) {
         return run(() -> service.credit(id, req));
     }
 

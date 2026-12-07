@@ -27,12 +27,12 @@ public class ParcelLockerController {
     }
 
     @PostMapping
-    public ResponseEntity<?> create(@RequestBody ParcelLockerDTO.CreateRequest req) {
+    public ResponseEntity<?> create(@jakarta.validation.Valid @RequestBody ParcelLockerDTO.CreateRequest req) {
         return run(() -> service.create(req));
     }
 
     @PutMapping("/{id}/tenant")
-    public ResponseEntity<?> assign(@PathVariable Long id, @RequestBody(required = false) ParcelLockerDTO.AssignRequest req) {
+    public ResponseEntity<?> assign(@PathVariable Long id, @jakarta.validation.Valid @RequestBody(required = false) ParcelLockerDTO.AssignRequest req) {
         return run(() -> service.assign(id, req == null ? null : req.getTenantId()));
     }
 

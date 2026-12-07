@@ -38,6 +38,7 @@ public class SmartCardDTO {
 
     @Data @NoArgsConstructor @AllArgsConstructor
     public static class PinRequest {
+        @jakarta.validation.constraints.Size(max = 8)
         private String pin;
         private Boolean includeImage;
     }
@@ -45,34 +46,46 @@ public class SmartCardDTO {
     @Data @NoArgsConstructor @AllArgsConstructor
     public static class AmountRequest {
         private Integer amount;
+        @jakarta.validation.constraints.Size(max = 8)
         private String pin;            // Chỉ cần khi TRỪ tiền (chip tự kiểm); nạp chỉ cần OTP
+        @jakarta.validation.constraints.Size(max = 255)
         private String description;
+        @jakarta.validation.constraints.Size(max = 64)
         private String requestId;      // Lấy từ POST /{id}/wallet/otp
+        @jakarta.validation.constraints.Size(max = 8)
         private String otp;            // Mã 6 số người thuê nhận trên điện thoại
     }
 
     @Data @NoArgsConstructor @AllArgsConstructor
     public static class WalletOtpRequest {
+        @jakarta.validation.constraints.Size(max = 16)
         private String type;           // CREDIT | DEBIT
         private Integer amount;
     }
 
     @Data @NoArgsConstructor @AllArgsConstructor
     public static class SwipeRequest {
+        @jakarta.validation.constraints.Size(max = 32)
         private String action;
+        @jakarta.validation.constraints.Size(max = 64)
         private String deviceId;
+        @jakarta.validation.constraints.Size(max = 255)
         private String note;
+        @jakarta.validation.constraints.Size(max = 8)
         private String pin;            // Ra vào chỉ cần đúng PIN (không cần OTP)
     }
 
     @Data @NoArgsConstructor @AllArgsConstructor
     public static class StatusRequest {
+        @jakarta.validation.constraints.Size(max = 32)
         private String status;         // ACTIVE | LOCKED | REVOKED
+        @jakarta.validation.constraints.Size(max = 8)
         private String pin;            // PIN người thuê – bắt buộc khi KHÓA; mở khóa (admin) không cần
     }
 
     @Data @NoArgsConstructor @AllArgsConstructor
     public static class SlotRequest {
+        @jakarta.validation.constraints.Size(max = 64)
         private String slot;
     }
 
@@ -82,12 +95,17 @@ public class SmartCardDTO {
     @JsonInclude(JsonInclude.Include.NON_NULL)
     public static class CardItem {
         private Long id;
+        @jakarta.validation.constraints.Size(max = 32)
         private String cardUid;
+        @jakarta.validation.constraints.Size(max = 100)
         private String holderName;
         private Long tenantId;
         private Long roomId;
+        @jakarta.validation.constraints.Size(max = 50)
         private String roomNumber;
+        @jakarta.validation.constraints.Size(max = 255)
         private String propertyName;
+        @jakarta.validation.constraints.Size(max = 32)
         private String status;
         private LocalDate expiryDate;
         private Boolean expired;
@@ -109,15 +127,23 @@ public class SmartCardDTO {
     @Data @NoArgsConstructor @AllArgsConstructor @Builder
     public static class IssueCandidate {
         private Long roomId;
+        @jakarta.validation.constraints.Size(max = 50)
         private String roomNumber;
         private Long propertyId;
+        @jakarta.validation.constraints.Size(max = 255)
         private String propertyName;
         private Long tenantId;
+        @jakarta.validation.constraints.Size(max = 100)
         private String fullName;
+        @jakarta.validation.constraints.Size(max = 255)
         private String email;
+        @jakarta.validation.constraints.Size(max = 10)
         private String phoneNumber;
+        @jakarta.validation.constraints.Size(max = 12)
         private String identityNumber;  // CCCD
+        @jakarta.validation.constraints.Size(max = 100)
         private String hometown;        // quê quán
+        @jakarta.validation.constraints.Size(max = 500)
         private String lockerNumbers;   // tủ bưu kiện được giao
         private LocalDate dateOfBirth;
         private LocalDate issuedDate;
@@ -131,7 +157,9 @@ public class SmartCardDTO {
 
     @Data @NoArgsConstructor @AllArgsConstructor
     public static class PinResetConfirm {
+        @jakarta.validation.constraints.Size(max = 64)
         private String requestId;
+        @jakarta.validation.constraints.Size(max = 16)
         private String code;   // mã 6 số người thuê nhận trong app và đọc cho chủ trọ
     }
 
@@ -139,6 +167,7 @@ public class SmartCardDTO {
     public static class SyncResult {
         private int synced;
         private int pending;
+        @jakarta.validation.constraints.Size(max = 500)
         private String message;
     }
 
@@ -146,6 +175,7 @@ public class SmartCardDTO {
     @JsonInclude(JsonInclude.Include.NON_NULL)
     public static class CardDetail {
         private CardItem card;
+        @jakarta.validation.constraints.Size(max = 255)
         private String tenantEmail;
         private LocalDate dateOfBirth;
         private LocalDate issuedDate;
@@ -154,6 +184,7 @@ public class SmartCardDTO {
         private LocalDateTime photoPurgedAt;
         private LocalDateTime createdAt;
         /** PIN ngẫu nhiên vừa ghi xuống chip – CHỈ trả 1 lần lúc cấp thẻ, server không lưu. */
+        @jakarta.validation.constraints.Size(max = 8)
         private String initialPin;
     }
 
@@ -161,19 +192,29 @@ public class SmartCardDTO {
     @Data @NoArgsConstructor @AllArgsConstructor @Builder
     @JsonInclude(JsonInclude.Include.NON_NULL)
     public static class CardReadResult {
+        @jakarta.validation.constraints.Size(max = 32)
         private String cardUid;
+        @jakarta.validation.constraints.Size(max = 100)
         private String holderName;
         private String dateOfBirth;
         private String issuedDate;
         private String expiryDate;
+        @jakarta.validation.constraints.Size(max = 50)
         private String roomNumber;
+        @jakarta.validation.constraints.Size(max = 12)
         private String identityNumber;  // CCCD
+        @jakarta.validation.constraints.Size(max = 10)
         private String phoneNumber;
+        @jakarta.validation.constraints.Size(max = 255)
         private String propertyName;    // khu trọ
+        @jakarta.validation.constraints.Size(max = 100)
         private String hometown;        // quê quán
+        @jakarta.validation.constraints.Size(max = 500)
         private String lockerNumbers;   // tủ bưu kiện được giao ("A01,A02")
+        @jakarta.validation.constraints.Size(max = 255)
         private String tenantEmail;     // chỉ trả sau khi chip xác nhận PIN
         private String rawInfo;
+        @jakarta.validation.constraints.Size(max = 11200000)
         private String photoBase64;     // Ảnh nhỏ (<3KB) lưu trên chip
         private Integer balance;
         private Integer pinTriesRemaining;
@@ -187,6 +228,7 @@ public class SmartCardDTO {
     public static class WalletResult {
         private Integer balance;
         private Integer amount;
+        @jakarta.validation.constraints.Size(max = 16)
         private String type;
         private Boolean macValid;
         private Long transactionId;
@@ -196,10 +238,14 @@ public class SmartCardDTO {
     @JsonInclude(JsonInclude.Include.NON_NULL)
     public static class LogItem {
         private Long id;
+        @jakarta.validation.constraints.Size(max = 32)
         private String action;
         private Boolean granted;
+        @jakarta.validation.constraints.Size(max = 255)
         private String reason;
+        @jakarta.validation.constraints.Size(max = 64)
         private String deviceId;
+        @jakarta.validation.constraints.Size(max = 255)
         private String note;
         private LocalDateTime createdAt;
     }
@@ -208,10 +254,12 @@ public class SmartCardDTO {
     @JsonInclude(JsonInclude.Include.NON_NULL)
     public static class TransactionItem {
         private Long id;
+        @jakarta.validation.constraints.Size(max = 16)
         private String type;
         private Integer amount;
         private Integer balanceAfter;
         private Boolean macValid;
+        @jakarta.validation.constraints.Size(max = 255)
         private String description;
         private LocalDateTime createdAt;
     }

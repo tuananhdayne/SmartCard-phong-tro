@@ -23,13 +23,13 @@ public class SharedItemController {
 
     /** body: {propertyId, name, quantity} */
     @PostMapping
-    public ResponseEntity<?> create(@RequestBody Map<String, Object> b) {
+    public ResponseEntity<?> create(@jakarta.validation.Valid @RequestBody Map<String, Object> b) {
         return run(() -> service.create(lng(b.get("propertyId")), str(b.get("name")), num(b.get("quantity"))));
     }
 
     /** body: {name?, quantity?} */
     @PutMapping("/{id}")
-    public ResponseEntity<?> update(@PathVariable Long id, @RequestBody Map<String, Object> b) {
+    public ResponseEntity<?> update(@PathVariable Long id, @jakarta.validation.Valid @RequestBody Map<String, Object> b) {
         return run(() -> service.update(id, str(b.get("name")), num(b.get("quantity"))));
     }
 

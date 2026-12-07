@@ -14,7 +14,9 @@ public class LandlordManageDTOs {
         private String name;
         @NotBlank @Size(max = 255)
         private String address;
+        @Size(max = 5000)
         private String description;
+        @Size(max = 5000)
         private String rules;
         @Min(1) @Max(31)
         private Integer billingDay;
@@ -35,6 +37,7 @@ public class LandlordManageDTOs {
         private Integer maxCapacity;
         @NotNull @PositiveOrZero
         private BigDecimal basePrice;
+        @Size(max = 2000)
         private String amenities; // VD: "Điều hòa, Nóng lạnh"
     }
 
@@ -67,6 +70,7 @@ public class LandlordManageDTOs {
         private Integer maxCapacity;
         @NotNull @PositiveOrZero
         private BigDecimal basePrice;
+        @Size(max = 2000)
         private String amenities;
     }
     @Data
@@ -79,6 +83,7 @@ public class LandlordManageDTOs {
         private Integer maxCapacity;
         @PositiveOrZero
         private BigDecimal basePrice;
+        @Size(max = 2000)
         private String amenities;
         private String status; // Cho phép chủ trọ tự chỉnh trạng thái (AVAILABLE, RENTED, MAINTENANCE)
     }

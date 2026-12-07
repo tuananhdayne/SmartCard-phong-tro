@@ -21,7 +21,7 @@ public class DoorCodeController {
     }
 
     @PutMapping
-    public ResponseEntity<?> change(@RequestBody Map<String, String> body) {
+    public ResponseEntity<?> change(@jakarta.validation.Valid @RequestBody Map<String, String> body) {
         try {
             return ResponseEntity.ok(service.change(body == null ? null : body.get("code")));
         } catch (Exception e) {

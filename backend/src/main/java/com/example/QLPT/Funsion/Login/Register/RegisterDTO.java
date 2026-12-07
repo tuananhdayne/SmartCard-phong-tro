@@ -43,5 +43,6 @@ public class RegisterDTO {
 
     /** Ảnh chân dung JPEG/PNG dạng Base64 – bắt buộc, sẽ được nén và ghi lên thẻ. */
     @NotBlank(message = "Bắt buộc phải có ảnh chân dung (ảnh này được ghi lên thẻ)")
+    @jakarta.validation.constraints.Size(max = 11_200_000, message = "Ảnh tối đa 8MB")
     private String photoBase64;
 }

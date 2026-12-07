@@ -9,13 +9,16 @@ public class MyCardDTO {
 
     @Data @NoArgsConstructor @AllArgsConstructor
     public static class ChangePinRequest {
+        @jakarta.validation.constraints.Size(max = 8)
         private String oldPin;
+        @jakarta.validation.constraints.Size(max = 8)
         private String newPin;
     }
 
     /** Quên PIN – tự đặt lại nhiều lớp: thẻ trong đầu đọc + PIN ban đầu + CCCD + ngày sinh + PIN mới. */
     @Data @NoArgsConstructor @AllArgsConstructor
     public static class ForgotPinRequest {
+        @jakarta.validation.constraints.Size(max = 32)
         private String cardUid; // bỏ trống = thẻ của tôi
         @jakarta.validation.constraints.Pattern(regexp = com.example.QLPT.Config.InputRules.PIN, message = com.example.QLPT.Config.InputRules.PIN_MSG)
         private String initialPin;

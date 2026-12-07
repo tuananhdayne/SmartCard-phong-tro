@@ -23,12 +23,12 @@ public class CardGatewayController {
 
     /** Đầu đọc Java Card báo vừa có thẻ chạm vào đầu đọc */
     @PostMapping("/tap")
-    public ResponseEntity<?> tap(@RequestBody Map<String, String> req) {
+    public ResponseEntity<?> tap(@jakarta.validation.Valid @RequestBody Map<String, String> req) {
         return run(() -> kioskService.recordTap(req == null ? null : req.get("cardUid")));
     }
 
     @PostMapping("/challenge")
-    public ResponseEntity<?> challenge(@RequestBody CardGatewayDTO.ChallengeRequest req) {
+    public ResponseEntity<?> challenge(@jakarta.validation.Valid @RequestBody CardGatewayDTO.ChallengeRequest req) {
         try {
             return ResponseEntity.ok(service.issueChallenge(req));
         } catch (Exception e) {
@@ -37,28 +37,28 @@ public class CardGatewayController {
     }
 
     @PostMapping("/pin-failed")
-    public ResponseEntity<?> pinFailed(@RequestBody CardGatewayDTO.PinFailedRequest req) {
+    public ResponseEntity<?> pinFailed(@jakarta.validation.Valid @RequestBody CardGatewayDTO.PinFailedRequest req) {
         return run(() -> service.reportPinFailed(req));
     }
 
     // ---------- Ví: máy đầu cuối (OTP gửi về điện thoại người thuê) ----------
     @PostMapping("/wallet/otp")
-    public ResponseEntity<?> walletOtp(@RequestBody CardGatewayDTO.WalletOtpRequest req) {
+    public ResponseEntity<?> walletOtp(@jakarta.validation.Valid @RequestBody CardGatewayDTO.WalletOtpRequest req) {
         return run(() -> wallet.requestOtpByUid(req));
     }
 
     @PostMapping("/wallet/authorize")
-    public ResponseEntity<?> walletAuthorize(@RequestBody CardGatewayDTO.WalletAuthorizeRequest req) {
+    public ResponseEntity<?> walletAuthorize(@jakarta.validation.Valid @RequestBody CardGatewayDTO.WalletAuthorizeRequest req) {
         return run(() -> wallet.authorize(req));
     }
 
     @PostMapping("/wallet/receipt")
-    public ResponseEntity<?> walletReceipt(@RequestBody CardGatewayDTO.WalletReceiptRequest req) {
+    public ResponseEntity<?> walletReceipt(@jakarta.validation.Valid @RequestBody CardGatewayDTO.WalletReceiptRequest req) {
         return run(() -> wallet.receipt(req));
     }
 
     @PostMapping("/verify")
-    public ResponseEntity<?> verify(@RequestBody CardGatewayDTO.VerifyRequest req) {
+    public ResponseEntity<?> verify(@jakarta.validation.Valid @RequestBody CardGatewayDTO.VerifyRequest req) {
         try {
             return ResponseEntity.ok(service.verify(req));
         } catch (Exception e) {

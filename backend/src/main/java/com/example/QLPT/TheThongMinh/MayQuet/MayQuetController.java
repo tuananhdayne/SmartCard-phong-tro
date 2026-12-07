@@ -44,59 +44,59 @@ public class MayQuetController {
     }
 
     @PostMapping("/insert")
-    public ResponseEntity<?> insert(@RequestBody(required = false) MayQuetDTO.InsertRequest req) {
+    public ResponseEntity<?> insert(@jakarta.validation.Valid @RequestBody(required = false) MayQuetDTO.InsertRequest req) {
         return run(() -> service.insert(req == null ? null : req.getCardUid()));
     }
 
     @PostMapping("/login")
-    public ResponseEntity<?> login(@RequestBody MayQuetDTO.PinRequest req) {
+    public ResponseEntity<?> login(@jakarta.validation.Valid @RequestBody MayQuetDTO.PinRequest req) {
         return run(() -> service.login(req));
     }
 
     @PostMapping("/access")
-    public ResponseEntity<?> access(@RequestBody MayQuetDTO.AccessRequest req, Authentication auth) {
+    public ResponseEntity<?> access(@jakarta.validation.Valid @RequestBody MayQuetDTO.AccessRequest req, Authentication auth) {
         return run(() -> service.access(req, terminal(auth)));
     }
 
     @PostMapping("/wallet/otp")
-    public ResponseEntity<?> walletOtp(@RequestBody MayQuetDTO.WalletOtpRequest req, Authentication auth) {
+    public ResponseEntity<?> walletOtp(@jakarta.validation.Valid @RequestBody MayQuetDTO.WalletOtpRequest req, Authentication auth) {
         return run(() -> service.walletOtp(req, terminal(auth)));
     }
 
     @PostMapping("/wallet/execute")
-    public ResponseEntity<?> walletExecute(@RequestBody MayQuetDTO.WalletExecuteRequest req, Authentication auth) {
+    public ResponseEntity<?> walletExecute(@jakarta.validation.Valid @RequestBody MayQuetDTO.WalletExecuteRequest req, Authentication auth) {
         return run(() -> service.walletExecute(req, terminal(auth)));
     }
 
     // ---------- Hóa đơn điện nước (đã chốt) ----------
     @PostMapping("/invoices")
-    public ResponseEntity<?> invoices(@RequestBody MayQuetDTO.InsertRequest req) {
+    public ResponseEntity<?> invoices(@jakarta.validation.Valid @RequestBody MayQuetDTO.InsertRequest req) {
         return run(() -> service.invoices(req == null ? null : req.getCardUid()));
     }
 
     @PostMapping("/invoices/otp")
-    public ResponseEntity<?> invoiceOtp(@RequestBody MayQuetDTO.InvoicePayRequest req, Authentication auth) {
+    public ResponseEntity<?> invoiceOtp(@jakarta.validation.Valid @RequestBody MayQuetDTO.InvoicePayRequest req, Authentication auth) {
         return run(() -> service.invoiceOtp(req, terminal(auth)));
     }
 
     @PostMapping("/invoices/pay")
-    public ResponseEntity<?> invoicePay(@RequestBody MayQuetDTO.InvoicePayRequest req, Authentication auth) {
+    public ResponseEntity<?> invoicePay(@jakarta.validation.Valid @RequestBody MayQuetDTO.InvoicePayRequest req, Authentication auth) {
         return run(() -> service.invoicePay(req, terminal(auth)));
     }
 
     // ---------- Mượn / trả vật dụng chung ----------
     @PostMapping("/items")
-    public ResponseEntity<?> items(@RequestBody MayQuetDTO.InsertRequest req) {
+    public ResponseEntity<?> items(@jakarta.validation.Valid @RequestBody MayQuetDTO.InsertRequest req) {
         return run(() -> service.items(req == null ? null : req.getCardUid()));
     }
 
     @PostMapping("/items/borrow")
-    public ResponseEntity<?> borrow(@RequestBody MayQuetDTO.ItemRequest req, Authentication auth) {
+    public ResponseEntity<?> borrow(@jakarta.validation.Valid @RequestBody MayQuetDTO.ItemRequest req, Authentication auth) {
         return run(() -> service.borrow(req, terminal(auth)));
     }
 
     @PostMapping("/items/return")
-    public ResponseEntity<?> giveBack(@RequestBody MayQuetDTO.ItemRequest req, Authentication auth) {
+    public ResponseEntity<?> giveBack(@jakarta.validation.Valid @RequestBody MayQuetDTO.ItemRequest req, Authentication auth) {
         return run(() -> service.giveBack(req, terminal(auth)));
     }
 
@@ -110,12 +110,12 @@ public class MayQuetController {
     /** Có mạng lại: máy quẹt gửi các lượt mở cổng lúc OFFLINE. */
     @SuppressWarnings("unchecked")
     @PostMapping("/offline/sync")
-    public ResponseEntity<?> offlineSync(@RequestBody Map<String, Object> body, Authentication auth) {
+    public ResponseEntity<?> offlineSync(@jakarta.validation.Valid @RequestBody Map<String, Object> body, Authentication auth) {
         return run(() -> service.syncOffline((java.util.List<Map<String, Object>>) body.get("items"), terminal(auth)));
     }
 
     @PostMapping("/pin/change")
-    public ResponseEntity<?> changePin(@RequestBody MayQuetDTO.ChangePinRequest req) {
+    public ResponseEntity<?> changePin(@jakarta.validation.Valid @RequestBody MayQuetDTO.ChangePinRequest req) {
         return run(() -> service.changePin(req));
     }
 

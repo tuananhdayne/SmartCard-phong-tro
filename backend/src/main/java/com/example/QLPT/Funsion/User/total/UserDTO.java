@@ -50,6 +50,9 @@ public class UserDTO {
     // THÊM ĐOẠN NÀY ĐỂ HỨNG TOKEN TỪ APP GỬI LÊN
     @Getter @Setter @NoArgsConstructor @AllArgsConstructor
     public static class FcmTokenRequest {
+        // Giống LoginDTO: token FCM chỉ gồm ký tự chuẩn của Firebase
+        @jakarta.validation.constraints.Size(max = 4096, message = "FCM Token quá dài")
+        @jakarta.validation.constraints.Pattern(regexp = "^[a-zA-Z0-9\\-_:]*$", message = "FCM Token chứa ký tự không hợp lệ")
         private String fcmToken;
     }
 }

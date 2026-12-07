@@ -13,7 +13,9 @@ public class ParcelLockerDTO {
     public static class LockerItem {
         private Long id;
         private Long propertyId;
+        @jakarta.validation.constraints.Size(max = 255)
         private String propertyName;
+        @jakarta.validation.constraints.Size(max = 20)
         private String lockerNumber;
         private Long tenantId;
         private String tenantName;
@@ -23,6 +25,7 @@ public class ParcelLockerDTO {
     @Data @NoArgsConstructor @AllArgsConstructor
     public static class CreateRequest {
         private Long propertyId;
+        @jakarta.validation.constraints.Size(max = 20)
         private String lockerNumber;
         private Long tenantId;   // có thể bỏ trống, giao sau
     }
@@ -35,13 +38,16 @@ public class ParcelLockerDTO {
     @Data @NoArgsConstructor @AllArgsConstructor
     public static class TenantOption {
         private Long tenantId;
+        @jakarta.validation.constraints.Size(max = 100)
         private String fullName;
+        @jakarta.validation.constraints.Size(max = 50)
         private String roomNumber;
     }
 
     @Data @NoArgsConstructor @AllArgsConstructor
     public static class PropertyOption {
         private Long propertyId;
+        @jakarta.validation.constraints.Size(max = 255)
         private String propertyName;
         private List<TenantOption> tenants;
     }
@@ -49,7 +55,9 @@ public class ParcelLockerDTO {
     /** Cho màn giả lập ở máy quẹt – không chứa thông tin cá nhân. */
     @Data @NoArgsConstructor @AllArgsConstructor
     public static class LockerSlot {
+        @jakarta.validation.constraints.Size(max = 255)
         private String propertyName;
+        @jakarta.validation.constraints.Size(max = 20)
         private String lockerNumber;
         private Boolean occupied;
     }

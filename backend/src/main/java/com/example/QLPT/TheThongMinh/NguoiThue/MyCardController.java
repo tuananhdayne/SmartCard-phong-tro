@@ -71,7 +71,7 @@ public class MyCardController {
     }
 
     @PutMapping("/settings")
-    public ResponseEntity<?> updateSettings(@RequestBody MyCardDTO.SettingsRequest req) {
+    public ResponseEntity<?> updateSettings(@jakarta.validation.Valid @RequestBody MyCardDTO.SettingsRequest req) {
         try {
             return ResponseEntity.ok(service.updateSettings(req));
         } catch (Exception e) {
@@ -111,7 +111,7 @@ public class MyCardController {
     }
 
     @PostMapping("/pin/change")
-    public ResponseEntity<?> changePin(@RequestBody MyCardDTO.ChangePinRequest req) {
+    public ResponseEntity<?> changePin(@jakarta.validation.Valid @RequestBody MyCardDTO.ChangePinRequest req) {
         try {
             return ResponseEntity.ok(service.changePin(req));
         } catch (CardBridgeException e) {
