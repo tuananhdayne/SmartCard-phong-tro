@@ -39,9 +39,22 @@ public class Manage_User_Service {
     @Transactional(readOnly = true)
     public List<Manage_User_DTO> getAllUsers() {
         User me = soHuu.nguoiDangNhap();
+
+        // Cùng quy tắc với khachCuaToi(): chỉ thấy khách ĐÃ/ĐANG thuê phòng của mình, hoặc đang TỰ DO
+        // (chưa thuê ở đâu – để gán phòng). Khách đang thuê ở chủ trọ khác => không lộ họ tên/SĐT/CCCD.
+        java.util.Set<Long> cuaToi = new java.util.HashSet<>(), dangThue = new java.util.HashSet<>();
+        for (Enum.ContractStatus st : Enum.ContractStatus.values()) {
+            for (Contract c : contractRepository.findAllByStatusFetchRoom(st)) {
+                if (c.getTenant() == null) continue;
+                if (com.example.QLPT.Security.KiemQuyenSoHuu.laChuCua(c.getRoom(), me)) cuaToi.add(c.getTenant().getId());
+                if (st == Enum.ContractStatus.ACTIVE) dangThue.add(c.getTenant().getId());
+            }
+        }
         // Chỉ tài khoản khách thuê (không lộ tài khoản chủ trọ / admin khác)
         List<User> users = userRepository.findAll().stream()
-                .filter(u -> u.getRole() == Enum.Role.TENANT).collect(Collectors.toList());
+                .filter(u -> u.getRole() == Enum.Role.TENANT)
+                .filter(u -> cuaToi.contains(u.getId()) || !dangThue.contains(u.getId()))
+                .collect(Collectors.toList());
 
         java.util.Map<Long, com.example.QLPT.Enity.TenantProfile> hoSoByUser = new java.util.HashMap<>();
         for (com.example.QLPT.Enity.TenantProfile p : tenantProfileRepository.findAll()) {
