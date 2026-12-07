@@ -9,13 +9,25 @@
 > | 2 | Giá dịch vụ phòng nhận số âm | ✅ Đã sửa – `0ef259c` |
 > | 3 | Upload ảnh công tơ không kiểm loại/kích thước | ✅ Đã sửa – `0ef259c` |
 > | 4a | Kiosk không kiểm định dạng PIN | ✅ Đã sửa – `187aa2b` (kiểm tập trung ở CardBridgeClient) |
-> | 4b | `/api/kiosk/**` public, gọi được nạp tiền không cần xác thực máy | ✅ Đã sửa – kiosk ký HMAC khóa riêng của máy (commit kế tiếp sau `4d6606a`) |
+> | 4b | `/api/kiosk/**` public, gọi được nạp tiền không cần xác thực máy | ✅ Đã sửa – kiosk ký HMAC khóa riêng của máy `cd99aa3` |
 > | 5 | Chủ trọ đọc thẻ / kiểm PIN không kiểm định dạng | ✅ Đã sửa – `187aa2b` |
 > | 6 | Chủ trọ thấy toàn bộ khách thuê của chủ trọ khác | ✅ Đã sửa – `4d6606a` |
 > | 7 | Đồng bộ offline: mượn đồ khác khu, ghi giao dịch số âm | ✅ Đã sửa – `216fa27` |
 > | 8 | Biên lai ví không kiểm ngưỡng số dư | ✅ Đã sửa – `216fa27` |
 >
 > Card Bridge và chip (ngoài phạm vi bảng này) cũng đã được validate: `099d689`, `d53c6b4`.
+>
+> **Trạng thái mức TRUNG BÌNH / THẤP:**
+> | Nhóm | Trạng thái |
+> |---|---|
+> | SĐT, CCCD, họ tên, ngày sinh `@Past`, PIN, URL ảnh (quản lý khách, hồ sơ, thẻ, quên PIN) | ✅ `55c27ec` |
+> | `@Size` cho mọi chuỗi (147 trường DTO thẻ, mô tả/nội quy/tiện ích, ảnh base64), FCM token, `@Valid` cho 38 body API thẻ | ✅ `ce9ec75` |
+> | Ngày kết thúc > bắt đầu, hạn thanh toán ≥ ngày chốt, số công tơ mới ≥ cũ, trần tiền/diện tích/số người | ✅ `27addbc` |
+> | Enum trạng thái user (`@Pattern`) / phòng (đổi trạng thái phải khớp hợp đồng); body `offlineSync` sai kiểu | ✅ `55c27ec`, `7fe89cd` |
+> | Cache ảnh demo không giới hạn; tràn số phân trang demo | ✅ `c5e2379` |
+> | Tủ bưu kiện trên khu trọ đã xóa | ✅ `b222c47` |
+> | Trùng số phòng khi sửa; phân trang thẻ; mã cửa yếu; `SharedItem` Map; `cancelOtp` | ✔ Kiểm lại: code đã xử lý sẵn (`existsByPropertyIdAndRoomNumber`, `Math.min(50,…)`, `SecureRandom`, service tự kiểm tên/số lượng, tra map + kiểm chủ) – không cần sửa |
+> | `@Positive` cho path id | Bỏ qua: id âm chỉ dẫn tới “không tìm thấy” (400/404), không có tác hại |
 
 # Kiểm toán Validation & Đầu vào API (Backend QLPT)
 
