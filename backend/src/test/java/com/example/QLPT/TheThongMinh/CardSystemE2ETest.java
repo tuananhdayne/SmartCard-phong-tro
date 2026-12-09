@@ -220,16 +220,60 @@ class CardSystemE2ETest {
         return props.lines().filter(l -> l.startsWith(key + "=")).findFirst().orElseThrow().split("=", 2)[1].trim();
     }
 
+    static final String[] E2E_EMAILS = {"landlord@e2e.test", "tenant1@e2e.test", "tenant2@e2e.test", "tenant3@e2e.test"};
+
+    /**
+     * Ký số các tài khoản E2E bằng đúng khóa ký dữ liệu của server (thư mục keys/, cùng thư mục làm việc backend),
+     * giống như server tự ký khi lưu qua JPA.
+     */
+    static void kyLaiNguoiDung() throws Exception {
+        enc("x"); // nạp khóa AES (khóa bí mật ký dữ liệu được mã hóa bằng nó)
+        new com.example.QLPT.security_ATBM.ChuKySo.KyDuLieu(new com.example.QLPT.security_ATBM.AES_256_Data.AES_256_Data(), "keys");
+        for (String email : E2E_EMAILS) {
+            try (var ps = db.prepareStatement("SELECT password,full_name,phone_number,identity_number,role,status FROM users WHERE email=?")) {
+                ps.setString(1, enc(email));
+                try (ResultSet rs = ps.executeQuery()) {
+                    if (!rs.next()) continue;
+                    var dec = (java.util.function.Function<String, String>) com.example.QLPT.security_ATBM.AES_256_Data.AES_256_Data::decrypt;
+                    var u = com.example.QLPT.Enity.User.builder().email(email).password(rs.getString(1))
+                            .fullName(dec.apply(rs.getString(2))).phoneNumber(dec.apply(rs.getString(3)))
+                            .identityNumber(rs.getString(4) == null ? null : dec.apply(rs.getString(4)))
+                            .role(com.example.QLPT.Enity.Enum.Enum.Role.valueOf(rs.getString(5)))
+                            .status(com.example.QLPT.Enity.Enum.Enum.UserStatus.valueOf(rs.getString(6))).build();
+                    try (var up = db.prepareStatement("UPDATE users SET chu_ky=? WHERE email=?")) {
+                        up.setString(1, com.example.QLPT.security_ATBM.ChuKySo.KyDuLieu.ky(u));
+                        up.setString(2, enc(email));
+                        up.executeUpdate();
+                    }
+                }
+            }
+        }
+    }
+
+    /** Email mã hóa AES cố định đúng như server (khóa AES_256_KEY trong .env). */
+    static String enc(String email) throws Exception {
+        new com.example.QLPT.security_ATBM.AES_256_Data.AES_256_Data().setKey(env("AES_256_KEY"));
+        return new com.example.QLPT.security_ATBM.AES_256_Data.AES_256_Email().convertToDatabaseColumn(email);
+    }
+
+    static void maHoaEmail(Statement st) throws Exception {
+        for (String e : E2E_EMAILS) st.executeUpdate("UPDATE users SET email='" + enc(e) + "' WHERE email='" + e + "'");
+    }
+
+    static void giaiMaEmail(Statement st) throws Exception {
+        for (String e : E2E_EMAILS) st.executeUpdate("UPDATE users SET email='" + e + "' WHERE email='" + enc(e) + "'");
+    }
+
     static final String SEED = """
 WITH ll AS (
-  INSERT INTO users(email,password,full_name,phone_number,role,status,created_at,updated_at,row_version,security_version,signing_key_verified)
-  VALUES ('landlord@e2e.test','$2a$10$YeSoNDdaNBOG6uEtCF/42ef5ZdTtBS/zlRZZsOIT3fo3LE6WaLiRC','Chu Tro E2E','0900000000','LANDLORD','ACTIVE',now(),now(),0,0,false) RETURNING id),
+  INSERT INTO users(email,password,full_name,phone_number,role,status,created_at,updated_at)
+  VALUES ('landlord@e2e.test','$2a$10$YeSoNDdaNBOG6uEtCF/42ef5ZdTtBS/zlRZZsOIT3fo3LE6WaLiRC','Chu Tro E2E','0900000000','LANDLORD','ACTIVE',now(),now()) RETURNING id),
 p AS (INSERT INTO properties(name,address,billing_day,payment_deadline_day,created_at,updated_at,landlord_id)
   SELECT '[E2E-TEST] Khu tro','1 Test',5,10,now(),now(),id FROM ll RETURNING id)
 INSERT INTO rooms(room_number,area,base_price,max_capacity,status,created_at,updated_at,property_id)
   SELECT 'E2E-10'||g, 20, 3000000, 2, 'RENTED', now(), now(), p.id FROM p, generate_series(1,3) g;
-INSERT INTO users(email,password,full_name,phone_number,role,status,created_at,updated_at,row_version,security_version,signing_key_verified)
-  SELECT 'tenant'||g||'@e2e.test','$2a$10$YeSoNDdaNBOG6uEtCF/42ef5ZdTtBS/zlRZZsOIT3fo3LE6WaLiRC','Nguoi Thue '||g,'09111111'||g,'TENANT','ACTIVE',now(),now(),0,0,false FROM generate_series(1,3) g;
+INSERT INTO users(email,password,full_name,phone_number,role,status,created_at,updated_at)
+  SELECT 'tenant'||g||'@e2e.test','$2a$10$YeSoNDdaNBOG6uEtCF/42ef5ZdTtBS/zlRZZsOIT3fo3LE6WaLiRC','Nguoi Thue '||g,'09111111'||g,'TENANT','ACTIVE',now(),now() FROM generate_series(1,3) g;
 INSERT INTO tenant_profiles(user_id,date_of_birth,created_at,updated_at)
   SELECT id, DATE '2000-01-01' + (id % 300)::int, now(), now() FROM users WHERE email LIKE 'tenant%@e2e.test';
 INSERT INTO contracts(room_id,tenant_id,start_date,end_date,status,deposit_amount,deposit_status,created_at,updated_at)
@@ -239,15 +283,30 @@ INSERT INTO contracts(room_id,tenant_id,start_date,end_date,status,deposit_amoun
             """;
 
     static final String CLEANUP = """
+DELETE FROM item_loans        WHERE card_id IN (SELECT s.id FROM smart_cards s JOIN rooms r ON r.id=s.room_id WHERE r.room_number LIKE 'E2E-%')
+                                 OR item_id IN (SELECT id FROM shared_items WHERE property_id IN (SELECT id FROM properties WHERE name = '[E2E-TEST] Khu tro'));
+DELETE FROM shared_items      WHERE property_id IN (SELECT id FROM properties WHERE name = '[E2E-TEST] Khu tro');
 DELETE FROM card_transactions WHERE card_id IN (SELECT s.id FROM smart_cards s JOIN rooms r ON r.id=s.room_id WHERE r.room_number LIKE 'E2E-%');
 DELETE FROM card_access_logs  WHERE card_id IN (SELECT s.id FROM smart_cards s JOIN rooms r ON r.id=s.room_id WHERE r.room_number LIKE 'E2E-%');
 DELETE FROM smart_card_keys   WHERE card_uid IN (SELECT s.card_uid FROM smart_cards s JOIN rooms r ON r.id=s.room_id WHERE r.room_number LIKE 'E2E-%');
 DELETE FROM smart_cards       WHERE room_id IN (SELECT id FROM rooms WHERE room_number LIKE 'E2E-%');
+DELETE FROM payments          WHERE invoice_id IN (SELECT i.id FROM invoices i JOIN contracts c ON c.id=i.contract_id JOIN rooms r ON r.id=c.room_id WHERE r.room_number LIKE 'E2E-%');
+DELETE FROM invoice_details   WHERE invoice_id IN (SELECT i.id FROM invoices i JOIN contracts c ON c.id=i.contract_id JOIN rooms r ON r.id=c.room_id WHERE r.room_number LIKE 'E2E-%');
+DELETE FROM invoices          WHERE contract_id IN (SELECT c.id FROM contracts c JOIN rooms r ON r.id=c.room_id WHERE r.room_number LIKE 'E2E-%');
+DELETE FROM roommates         WHERE contract_id IN (SELECT c.id FROM contracts c JOIN rooms r ON r.id=c.room_id WHERE r.room_number LIKE 'E2E-%');
+DELETE FROM contract_histories WHERE contract_id IN (SELECT c.id FROM contracts c JOIN rooms r ON r.id=c.room_id WHERE r.room_number LIKE 'E2E-%');
 DELETE FROM contracts         WHERE room_id IN (SELECT id FROM rooms WHERE room_number LIKE 'E2E-%');
+DELETE FROM room_services     WHERE room_id IN (SELECT id FROM rooms WHERE room_number LIKE 'E2E-%');
+DELETE FROM utility_readings  WHERE room_id IN (SELECT id FROM rooms WHERE room_number LIKE 'E2E-%');
+DELETE FROM room_status_histories WHERE room_id IN (SELECT id FROM rooms WHERE room_number LIKE 'E2E-%');
+DELETE FROM tenant_histories  WHERE room_id IN (SELECT id FROM rooms WHERE room_number LIKE 'E2E-%');
+DELETE FROM incidents         WHERE room_id IN (SELECT id FROM rooms WHERE room_number LIKE 'E2E-%');
 DELETE FROM rooms             WHERE room_number LIKE 'E2E-%';
 DELETE FROM parcel_lockers    WHERE property_id IN (SELECT id FROM properties WHERE name = '[E2E-TEST] Khu tro');
 DELETE FROM properties        WHERE name = '[E2E-TEST] Khu tro';
 DELETE FROM tenant_profiles   WHERE user_id IN (SELECT id FROM users WHERE email LIKE '%@e2e.test');
+DELETE FROM notifications     WHERE user_id IN (SELECT id FROM users WHERE email LIKE '%@e2e.test');
+DELETE FROM system_audit_logs WHERE user_id IN (SELECT id FROM users WHERE email LIKE '%@e2e.test');
 DELETE FROM users             WHERE email LIKE '%@e2e.test';
             """;
 
@@ -260,8 +319,11 @@ DELETE FROM users             WHERE email LIKE '%@e2e.test';
         db = DriverManager.getConnection(prop(props, "spring.datasource.url"), prop(props, "spring.datasource.username"),
                 env("DB_PASSWORD"));
         try (Statement st = db.createStatement()) {
+            giaiMaEmail(st);       // email server lưu dạng AES cố định -> đưa về dạng thô để CLEANUP/SEED khớp
             st.execute(CLEANUP);   // dọn lần chạy trước (nếu bị ngắt giữa chừng)
             st.execute(SEED);
+            maHoaEmail(st);        // như server: login tìm theo email đã mã hóa
+            kyLaiNguoiDung();      // dòng chèn bằng SQL chưa có chữ ký số => server coi là bị sửa, khóa đăng nhập
             List<Long> ids = new ArrayList<>();
             try (ResultSet rs = st.executeQuery("SELECT id FROM rooms WHERE room_number LIKE 'E2E-10%' ORDER BY room_number")) {
                 while (rs.next()) ids.add(rs.getLong(1));
@@ -278,6 +340,7 @@ DELETE FROM users             WHERE email LIKE '%@e2e.test';
              ResultSet rs = st.executeQuery("SELECT s.id FROM smart_cards s JOIN rooms r ON r.id = s.room_id WHERE r.room_number LIKE 'E2E-%'")) {
             while (rs.next()) cardIds.add(rs.getLong(1));
         }
+        try (Statement st = db.createStatement()) { giaiMaEmail(st); }
         List<Long> userIds = new ArrayList<>();
         try (Statement st = db.createStatement();
              ResultSet rs = st.executeQuery("SELECT id FROM users WHERE email LIKE '%@e2e.test'")) {
@@ -411,7 +474,7 @@ DELETE FROM users             WHERE email LIKE '%@e2e.test';
         try { KeyFactory.getInstance("RSA").generatePrivate(new PKCS8EncodedKeySpec(Base64.getDecoder().decode(storedPriv))); plain = true; }
         catch (Exception e) { plain = false; }
         check("Private key server lưu MÃ HÓA (đọc DB không dùng được)", !plain && !storedPriv.startsWith("MII"), storedPriv.substring(0, Math.min(20, storedPriv.length())));
-        check("Không còn cấu hình khóa MAC dùng chung", !props.contains("mac-admin-key"));
+        check("Không còn cấu hình khóa MAC dùng chung", !Files.readString(Path.of("src/main/resources/application.properties")).contains("mac-admin-key"));
 
         // ---------------------------------------------------------------------------------
         sec("1c. ẢNH + THÔNG TIN ĐỘC LẬP TRÊN TỪNG THẺ");
@@ -510,7 +573,7 @@ DELETE FROM users             WHERE email LIKE '%@e2e.test';
         Res lkNo = term("POST", "/access", Map.of("cardUid", uid[2], "pin", "2703", "action", "LOCKER_OPEN"));
         check("Mở tủ khi chưa được giao tủ => từ chối", lkNo.status() == 400 && lkNo.raw().contains("chưa được chủ trọ giao tủ"), lkNo.raw());
         long propId = Long.parseLong(psql("select id from properties where name='[E2E-TEST] Khu tro'"));
-        long t3 = Long.parseLong(psql("select id from users where email='tenant3@e2e.test'"));
+        long t3 = Long.parseLong(psql("select id from users where email='" + enc("tenant3@e2e.test") + "'"));
         Res lkOpt = call("GET", "/api/landlady/lockers/options", ll, null);
         check("Chủ trọ thấy khu trọ + người thuê để giao tủ", lkOpt.status() == 200 && lkOpt.raw().contains("Nguoi Thue 3"), lkOpt.raw());
         Res lk1 = call("POST", "/api/landlady/lockers", ll, Map.of("propertyId", propId, "lockerNumber", "E07", "tenantId", t3));
@@ -760,7 +823,7 @@ DELETE FROM users             WHERE email LIKE '%@e2e.test';
 
         // ---------------------------------------------------------------------------------
         sec("11. HỒ SƠ NGƯỜI THUÊ <-> THẺ (cấp 1 chạm, sửa người dùng => chờ người thuê nhập PIN để ghi chip)");
-        long t1 = Long.parseLong(psql("select id from users where email='tenant1@e2e.test'"));
+        long t1 = Long.parseLong(psql("select id from users where email='" + enc("tenant1@e2e.test") + "'"));
         Res cand = call("GET", "/api/landlady/cards/issue/candidates", ll, null);
         JsonNode c1n = null;
         for (JsonNode n : cand.json()) if (n.path("roomId").asLong() == rooms[0]) c1n = n;
