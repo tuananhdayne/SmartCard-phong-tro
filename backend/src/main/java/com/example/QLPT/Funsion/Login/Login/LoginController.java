@@ -10,6 +10,7 @@ import java.security.Principal;
 @RestController
 @RequestMapping("/api/auth") // Prefix API
 public class LoginController {
+    private static final org.slf4j.Logger LOG = org.slf4j.LoggerFactory.getLogger(LoginController.class);
 
     @Autowired
     private LoginService loginService;
@@ -27,7 +28,13 @@ public class LoginController {
             return ResponseEntity.ok(response);
 
         } catch (Exception e) {
-            // Trả về HTTP 400 hoặc 401 nếu sai email/mật khẩu
+            // Client luôn nhận cùng 1 câu (không lộ tài khoản có tồn tại / bị khóa – Spring kiểm khóa TRƯỚC mật khẩu).
+            // Server ghi lý do thật để chẩn đoán: bị khóa (BLOCKED), sai chữ ký số dòng user, lỗi hệ thống…
+            if (e instanceof org.springframework.security.authentication.BadCredentialsException) {
+                LOG.info("Đăng nhập thất bại: sai email hoặc mật khẩu");
+            } else {
+                LOG.warn("Đăng nhập thất bại: {} – {}", e.getClass().getSimpleName(), e.getMessage());
+            }
             return ResponseEntity.badRequest().body("Sai email hoặc mật khẩu! Vui lòng thử lại.");
         }
     }
