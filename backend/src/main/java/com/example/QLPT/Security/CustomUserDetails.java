@@ -36,13 +36,13 @@ public class CustomUserDetails implements UserDetails {
 
     @Override
     public boolean isAccountNonLocked() {
-        // Nếu bạn muốn chặn đăng nhập khi user bị khóa, có thể check user.getStatus() ở đây
-        return true;
+        // Chủ trọ khóa tài khoản (BLOCKED) => không đăng nhập / không dùng token cũ được
+        return user.getStatus() != com.example.QLPT.Enity.Enum.Enum.UserStatus.BLOCKED;
     }
 
     @Override
     public boolean isCredentialsNonExpired() { return true; }
 
     @Override
-    public boolean isEnabled() { return true; }
+    public boolean isEnabled() { return user.getStatus() != com.example.QLPT.Enity.Enum.Enum.UserStatus.INACTIVE; }
 }

@@ -37,6 +37,11 @@ public class JwtAuthFilter extends OncePerRequestFilter {
 
                 // Lấy thông tin user từ database
                 UserDetails userDetails = userDetailsService.loadUserByUsername(email);
+                // Token cấp trước khi bị khóa/vô hiệu hóa vẫn còn hạn => không xác thực (đăng nhập thì Spring đã tự chặn)
+                if (!userDetails.isAccountNonLocked() || !userDetails.isEnabled()) {
+                    filterChain.doFilter(request, response);
+                    return;
+                }
 
                 // Set quyền vào Security Context
                 UsernamePasswordAuthenticationToken authentication = new UsernamePasswordAuthenticationToken(
