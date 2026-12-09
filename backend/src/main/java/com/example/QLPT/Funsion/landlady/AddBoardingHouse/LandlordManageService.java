@@ -112,6 +112,11 @@ public class LandlordManageService {
         if (tenant.getRole() != Enum.Role.TENANT) {
             throw new RuntimeException("Email này không phải là tài khoản Khách thuê!");
         }
+        // Một khách chỉ được có 1 hợp đồng ACTIVE: hợp đồng thứ 2 làm UserService (findFirst) hiện sai phòng/hóa đơn
+        // và khiến chủ trọ cũ vẫn coi khách là "của tôi".
+        if (!contractRepository.findByTenantIdAndStatus(tenant.getId(), Enum.ContractStatus.ACTIVE).isEmpty()) {
+            throw new RuntimeException("Khách này đang có hợp đồng thuê ở phòng khác – cần trả phòng cũ trước!");
+        }
 
         Contract contract = Contract.builder()
                 .room(room)

@@ -142,7 +142,7 @@ public class UserService {
                             .extraServices(extraServices)
                             .build();
 
-                }).sorted((i1, i2) -> i2.getBillingCycle().compareTo(i1.getBillingCycle())) // Xếp hóa đơn mới nhất lên đầu
+                }).sorted((i1, i2) -> Integer.compare(com.example.QLPT.Config.KyHoaDon.khoa(i2.getBillingCycle()), com.example.QLPT.Config.KyHoaDon.khoa(i1.getBillingCycle()))) /* theo năm-tháng */ // Xếp hóa đơn mới nhất lên đầu
                 .collect(Collectors.toList());
     }
 

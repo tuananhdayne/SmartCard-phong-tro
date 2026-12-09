@@ -34,6 +34,8 @@ public class PayDTO {
         @JsonAlias({"transactionContent", "content"})
         private String transactionContent;
 
+        /** Mã giao dịch SePay (duy nhất) – SePay gửi lại webhook khi timeout => dùng để chống ghi trùng. */
+        private Long id;
         private String referenceCode;
         private String description;
 

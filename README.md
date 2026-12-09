@@ -46,7 +46,8 @@ Chỉ cần **một JDK 21** cho cả Java Card lẫn backend (Gradle 8.10 / Mav
 - Chạy lại `java tools/GenSecrets.java` không đổi khóa đã có (chỉ ghi lại 2 file dẫn xuất). `--force` sinh khóa mới => phải xóa DB (`docker compose down -v`) và phát lại thẻ, vì dữ liệu cũ mã hóa bằng `AES_256_KEY` cũ.
 - Gạch nợ tự động qua SePay: đặt API Key ở SePay (Webhook → Xác thực → API Key) và cùng giá trị vào biến môi trường `PAYMENT_SEPAY_WEBHOOK_API_KEY`. Chưa đặt thì webhook bị từ chối (401).
 - Backend log `LỖI KẾT NỐI FIREBASE` là bình thường (repo không kèm `firebase-service-account.json`) – chỉ mất thông báo đẩy.
-- App trên điện thoại thật: sửa `physicalDeviceIP` trong `mobile/lib/Source/api/API_total.dart` thành IP LAN của máy chạy backend.
+- App trên điện thoại thật: thêm `--dart-define=API_HOST=<IP LAN của máy chạy backend>` khi `flutter run`/`flutter build`. Cắm cáp USB thì dùng `adb reverse tcp:8080 tcp:8080` và `API_HOST=127.0.0.1`.
+- Tài khoản chủ trọ đầu tiên: backend tự tạo khi DB chưa có chủ trọ nào, từ `LANDLORD_EMAIL` / `LANDLORD_PASSWORD` trong `.env` (bước 0 in ra màn hình). Người thuê tự đăng ký trong app ("Đăng ký ngay") hoặc do chủ trọ tạo ở tab Người dùng.
 
 ## Build CAP để nạp vào thẻ thật
 
@@ -61,8 +62,13 @@ Các bước khác (test, bridge) vẫn chạy bằng JDK 21.
 
 ```bash
 cd javacard && ./gradlew :applet:test        # Windows: gradlew.bat :applet:test
-cd backend  && ./mvnw test                   # Windows: mvnw.cmd test  (test E2E cần DB)
+cd backend  && ./mvnw test                   # Windows: mvnw.cmd test  (test tích hợp cần DB: bước 0 + 1)
 ```
+Test E2E thẻ (tắt mặc định) cần DB + Card Bridge (bước 2) + backend (bước 3) đang chạy:
+```bash
+cd backend && ./mvnw test -Dtest=CardSystemE2ETest -De2e=true
+```
+Test tự tạo và tự dọn dữ liệu `[E2E-TEST]` / `*@e2e.test`. Kết quả chạy gần nhất: [`docs/RUN_TEST_REPORT.md`](docs/RUN_TEST_REPORT.md).
 Test case và kết quả: [`docs/TEST_CASES.md`](docs/TEST_CASES.md), [`docs/TEST_REPORT.md`](docs/TEST_REPORT.md).
 
 ## Lưu ý

@@ -33,6 +33,7 @@ public class PayService {
     private String accountName;
 
     private final FcmNotificationService fcmNotificationService;
+    private final com.example.QLPT.Repository.PaymentRepository paymentRepository;
 
     /**
      * API Key cấu hình ở SePay (Webhook → Xác thực: API Key). SePay gửi header "Authorization: Apikey <key>".
@@ -67,7 +68,7 @@ public class PayService {
                 "https://img.vietqr.io/image/%s-%s-compact2.png?amount=%s&addInfo=%s&accountName=%s",
                 bankId,
                 accountNo,
-                invoice.getTotalAmount().toPlainString(),
+                conLai(invoice).toPlainString(),
                 transferContent,
                 accountName.replace(" ", "%20")
         );
@@ -78,9 +79,16 @@ public class PayService {
                 .bankId(bankId)
                 .accountNo(accountNo)
                 .accountName(accountName)
-                .amount(invoice.getTotalAmount())
+                .amount(conLai(invoice))
                 .transferContent(transferContent)
                 .build();
+    }
+
+    /** Số còn phải trả = tổng − đã trả (không âm). */
+    static BigDecimal conLai(Invoice i) {
+        BigDecimal total = i.getTotalAmount() == null ? BigDecimal.ZERO : i.getTotalAmount();
+        BigDecimal paid = i.getPaidAmount() == null ? BigDecimal.ZERO : i.getPaidAmount();
+        return total.subtract(paid).max(BigDecimal.ZERO);
     }
 
     // 2. Xử lý Webhook từ SePay khi có tiền vào
@@ -127,11 +135,30 @@ public class PayService {
                 System.out.println("   + Tiền cần thanh toán (DB): " + invoice.getTotalAmount());
                 System.out.println("   + Tiền khách chuyển (SePay): " + request.getAmountIn());
 
-                // So sánh tiền gửi và tiền cần trả
-                int compareResult = request.getAmountIn().compareTo(invoice.getTotalAmount());
-                System.out.println("5. Kết quả so sánh tiền: " + compareResult + " (>= 0 là đủ tiền)");
+                // SePay gửi lại cùng giao dịch (retry) => không cộng tiền 2 lần
+                String maGiaoDich = request.getId() != null ? "SEPAY-" + request.getId()
+                        : request.getReferenceCode() != null ? "SEPAY-REF-" + request.getReferenceCode() : null;
+                if (maGiaoDich != null && paymentRepository.existsByTransactionId(maGiaoDich)) {
+                    log.info("Bỏ qua webhook SePay trùng: {}", maGiaoDich);
+                    return;
+                }
+                // Mọi khoản tiền vào đều được ghi lại (không mất dấu) và cộng dồn vào số đã trả
+                boolean daTraTruoc = invoice.getStatus() == Enum.InvoiceStatus.PAID;
+                BigDecimal daTra = (invoice.getPaidAmount() == null ? BigDecimal.ZERO : invoice.getPaidAmount()).add(request.getAmountIn());
+                invoice.setPaidAmount(daTra);
+                java.time.LocalDateTime now = java.time.LocalDateTime.now();
+                invoice.setUpdatedAt(now);
+                paymentRepository.save(com.example.QLPT.Enity.Payment.builder().invoice(invoice)
+                        .transactionId(maGiaoDich != null ? maGiaoDich : "SEPAY-" + now)
+                        .amountPaid(request.getAmountIn()).paymentMethod("BANK_TRANSFER").paymentTime(now).createdAt(now)
+                        .transferContent(rawContent.length() > 255 ? rawContent.substring(0, 255) : rawContent).build());
+                int compareResult = daTra.compareTo(invoice.getTotalAmount());
+                System.out.println("5. Đã trả cộng dồn: " + daTra + " (>= tổng là đủ)");
 
-                if (compareResult >= 0) {
+                if (daTraTruoc) {
+                    invoiceRepository.save(invoice);
+                    log.warn("Hóa đơn {} đã PAID nhưng nhận thêm {} – cần hoàn tiền", paymentCode, request.getAmountIn());
+                } else if (compareResult >= 0) {
                     invoice.setStatus(Enum.InvoiceStatus.PAID);
                     invoiceRepository.save(invoice);
                     System.out.println("6. CHÍNH THỨC THÀNH CÔNG: Đã cập nhật trạng thái hóa đơn thành PAID!");
@@ -147,8 +174,10 @@ public class PayService {
                     }
 
                 } else {
-                    System.out.println("-> LỖI 2: Khách chuyển thiếu tiền! (Cần: " + invoice.getTotalAmount() + " - Nhận: " + request.getAmountIn() + ")");
-                    log.warn("Khách chuyển thiếu tiền. Cần: {}, Nhận: {}", invoice.getTotalAmount(), request.getAmountIn());
+                    // Chuyển thiếu: ghi nhận phần đã trả, hóa đơn còn nợ phần còn lại (QR/thẻ lần sau chỉ thu phần còn lại)
+                    invoice.setStatus(Enum.InvoiceStatus.PARTIALLY_PAID);
+                    invoiceRepository.save(invoice);
+                    log.warn("Khách chuyển thiếu. Cần: {}, đã trả cộng dồn: {}", invoice.getTotalAmount(), daTra);
                 }
             } else {
                 System.out.println("-> LỖI 3: Tìm thấy mã [" + paymentCode + "] nhưng KHÔNG có trong Database!");

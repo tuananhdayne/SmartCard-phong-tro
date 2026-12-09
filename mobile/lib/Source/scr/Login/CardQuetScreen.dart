@@ -31,6 +31,8 @@ class _CardQuetScreenState extends State<CardQuetScreen> {
   KioskChipInfo? _chipInfo;
   String _verifiedPin = '';
   int _balance = 0;
+  int _pollFails = 0;      // lỗi poll liên tiếp
+  String? _pollError;     // hiện trên màn chờ khi poll lỗi liên tục (server tắt, thiếu KIOSK_SECRET, sai chữ ký…)
 
   @override
   void initState() {
@@ -58,6 +60,12 @@ class _CardQuetScreenState extends State<CardQuetScreen> {
     try {
       final res = await CardQuetAPI.poll(afterTapId: _lastTapId);
       if (!mounted) return;
+      if (_pollFails > 0 || _pollError != null) {
+        setState(() {
+          _pollFails = 0;
+          _pollError = null;
+        });
+      }
 
       if (res.hasTap && res.card != null) {
         _lastTapId = res.tapId;
@@ -71,8 +79,12 @@ class _CardQuetScreenState extends State<CardQuetScreen> {
           _pinCtrl.clear();
         });
       }
-    } catch (_) {
-      // Bỏ qua lỗi mạng tạm thời giữa các nhịp poll
+    } catch (e) {
+      // 1–2 lần lỗi: bỏ qua (mạng chập chờn). Lỗi liên tục: báo trên màn chờ thay vì đứng chờ im lặng mãi.
+      _pollFails++;
+      if (_pollFails >= 3 && mounted) {
+        setState(() => _pollError = e.toString().replaceAll('Exception: ', ''));
+      }
     } finally {
       _polling = false;
     }
@@ -394,6 +406,21 @@ class _CardQuetScreenState extends State<CardQuetScreen> {
               height: 28,
               child: CircularProgressIndicator(color: Colors.greenAccent, strokeWidth: 2.5),
             ),
+            if (_pollError != null) ...[
+              const SizedBox(height: 20),
+              Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: Colors.red.withOpacity(0.15),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Text(
+                  'Không kết nối được máy chủ trạm quẹt – đang thử lại…\n$_pollError',
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(color: Colors.redAccent, fontSize: 13, height: 1.4),
+                ),
+              ),
+            ],
           ],
         ),
       ),

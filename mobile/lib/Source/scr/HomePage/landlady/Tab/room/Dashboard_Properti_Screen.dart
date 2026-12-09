@@ -41,6 +41,7 @@ class _DashboardPropertiScreenState extends State<DashboardPropertiScreen> {
   }
 
   void _loadData() {
+    if (!mounted) return; // gọi sau await (thêm/sửa/xóa phòng): màn có thể đã bị hủy
     setState(() {
       _futureProperties = PropertyAPI.getDashboardData().then((fresh) => _lastData = fresh);
     });
@@ -98,7 +99,9 @@ class _DashboardPropertiScreenState extends State<DashboardPropertiScreen> {
   // =========================================================================
   // POPUP 1: THÊM NGƯỜI VÀO PHÒNG TRỐNG (ĐÃ FIX LỖI LOAD USER & NULL SAFETY)
   // =========================================================================
-  void _showAddTenantDialog(BuildContext context, LandlordRoomDTO room) async {
+  // Tham số context là của BottomSheet vừa pop – sau await nó đã unmount (loading quay mãi).
+  // Bỏ qua nó, dùng context của State (luôn còn sống khi mounted).
+  void _showAddTenantDialog(BuildContext _, LandlordRoomDTO room) async {
     // 1. Hiển thị vòng xoay Loading để UI không bị đơ khi gọi API
     showDialog(
       context: context,
@@ -225,6 +228,12 @@ class _DashboardPropertiScreenState extends State<DashboardPropertiScreen> {
                     _showSnackBar("Vui lòng chọn khách thuê!", Colors.orange);
                     return;
                   }
+                  final depositText = depositController.text.trim();
+                  final deposit = depositText.isEmpty ? 0.0 : double.tryParse(depositText);
+                  if (deposit == null || deposit < 0) {
+                    _showSnackBar("Tiền cọc phải là số không âm!", Colors.orange);
+                    return; // giữ dialog mở để sửa, không mất dữ liệu đã nhập
+                  }
 
                   Navigator.pop(context); // Đóng Dialog
 
@@ -236,7 +245,7 @@ class _DashboardPropertiScreenState extends State<DashboardPropertiScreen> {
                     AssignTenantRequest req = AssignTenantRequest(
                       roomId: room.id!,
                       tenantEmail: selectedTenantEmail!,
-                      deposit: double.parse(depositController.text.trim().isEmpty ? "0" : depositController.text.trim()),
+                      deposit: deposit,
                       startDate: formattedDate,
                       endDate: formattedEndDate,
                     );
@@ -260,7 +269,7 @@ class _DashboardPropertiScreenState extends State<DashboardPropertiScreen> {
   // =========================================================================
   // POPUP 2: SỬA HOẶC XÓA PHÒNG
   // =========================================================================
-  void _showEditRoomDialog(BuildContext context, LandlordRoomDTO room) {
+  void _showEditRoomDialog(BuildContext _, LandlordRoomDTO room) { // như trên: dùng context của State
     final numController = TextEditingController(text: room.roomNumber);
     final priceController = TextEditingController(text: room.basePrice.toStringAsFixed(0));
 
@@ -315,11 +324,18 @@ class _DashboardPropertiScreenState extends State<DashboardPropertiScreen> {
             ElevatedButton(
               style: ElevatedButton.styleFrom(backgroundColor: Colors.blueAccent),
               onPressed: () async {
+                // Kiểm tra TRƯỚC khi đóng dialog: nhập sai thì giữ dialog để sửa (trước đây mất dữ liệu đã nhập)
+                final number = numController.text.trim();
+                final price = double.tryParse(priceController.text.trim());
+                if (number.isEmpty || price == null || price < 0) {
+                  _showSnackBar("Số phòng không được trống, giá phải là số không âm!", Colors.orange);
+                  return;
+                }
                 Navigator.pop(context);
                 try {
                   UpdateRoomRequest req = UpdateRoomRequest(
-                    roomNumber: numController.text.trim(),
-                    basePrice: double.parse(priceController.text.trim()),
+                    roomNumber: number,
+                    basePrice: price,
                   );
                   String msg = await LandlordManageAPI.updateRoom(room.id!, req);
                   _showSnackBar(msg, Colors.green);
@@ -533,7 +549,7 @@ class _DashboardPropertiScreenState extends State<DashboardPropertiScreen> {
                   final waiting = snapshot.connectionState == ConnectionState.waiting;
                   final source = waiting ? _lastData : snapshot.data;
                   if (waiting && source == null) return const Center(child: CircularProgressIndicator(color: Colors.blueAccent));
-                  if (snapshot.hasError) return Center(child: Text("Lỗi: ${snapshot.error}", style: const TextStyle(color: Colors.red)));
+                  if (snapshot.hasError) return Center(child: Padding(padding: const EdgeInsets.all(24), child: Column(mainAxisSize: MainAxisSize.min, children: [const Icon(Icons.cloud_off, size: 56, color: Colors.redAccent), const SizedBox(height: 12), Text("Lỗi: ${snapshot.error}", textAlign: TextAlign.center, style: const TextStyle(color: Colors.red)), const SizedBox(height: 12), ElevatedButton.icon(onPressed: _loadData, icon: const Icon(Icons.refresh), label: const Text("Thử lại"))]))); // có nút Thử lại: trước đây kẹt ở màn lỗi tới khi đăng xuất
                   if (source == null || source.isEmpty) return const Center(child: Text("Bạn chưa có khu trọ nào. Hãy thêm mới!"));
 
                   List<LandlordPropertyDTO> displayProperties = _processDataCached(source);

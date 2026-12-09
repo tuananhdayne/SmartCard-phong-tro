@@ -9,5 +9,6 @@ import java.util.List;
 @Repository
 public interface UserRepository extends JpaRepository<User, Long> {
     Optional<User> findByEmail(String email); // Dùng để đăng nhập
-    List<User> findByRole(String role);       // Lấy danh sách admin/chủ trọ/người thuê
+    List<User> findByRole(String role);
+    boolean existsByRole(com.example.QLPT.Enity.Enum.Enum.Role role); // có chủ trọ nào chưa (tạo sẵn lúc cài mới)       // Lấy danh sách admin/chủ trọ/người thuê
 }

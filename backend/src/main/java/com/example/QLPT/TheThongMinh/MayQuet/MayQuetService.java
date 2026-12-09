@@ -266,12 +266,13 @@ public class MayQuetService {
             return out;
         }
         LocalDateTime now = LocalDateTime.now();
+        BigDecimal thuLanNay = conLai(inv);
         inv.setPaidAmount(inv.getTotalAmount());
         inv.setStatus(Enum.InvoiceStatus.PAID);
         inv.setUpdatedAt(now);
         invoiceRepository.save(inv);
         paymentRepository.save(Payment.builder()
-                .invoice(inv).transactionId("CARD-" + r.getTransactionId()).amountPaid(inv.getTotalAmount())
+                .invoice(inv).transactionId("CARD-" + r.getTransactionId()).amountPaid(thuLanNay)
                 .paymentMethod("SMART_CARD").paymentTime(now).createdAt(now)
                 .transferContent("Thẻ " + c.getCardUid() + " – máy quẹt " + terminalId).build());
         out.put("paid", true);
@@ -294,13 +295,26 @@ public class MayQuetService {
                 .orElseThrow(() -> new IllegalArgumentException("Hóa đơn không còn chờ thanh toán (đã trả hoặc không thuộc phòng của thẻ)"));
     }
 
+    /** Hợp đồng ACTIVE của phòng – chỉ khi người giữ thẻ CHÍNH LÀ người thuê của hợp đồng đó. */
     private Contract hopDong(SmartCard c) {
         if (c.getRoom() == null) return null;
-        return contractRepository.findByRoomIdAndStatus(c.getRoom().getId(), Enum.ContractStatus.ACTIVE).orElse(null);
+        Contract hd = contractRepository.findByRoomIdAndStatus(c.getRoom().getId(), Enum.ContractStatus.ACTIVE).orElse(null);
+        // Thẻ của người đã trả phòng (chưa thu hồi) không được thấy / ghi xuống chip / trả hóa đơn của người thuê mới
+        return laNguoiThue(hd, c) ? hd : null;
+    }
+
+    static boolean laNguoiThue(Contract hd, SmartCard c) {
+        return hd != null && hd.getTenant() != null && c.getTenant() != null
+                && java.util.Objects.equals(hd.getTenant().getId(), c.getTenant().getId());
+    }
+
+    private static BigDecimal conLai(Invoice i) {
+        BigDecimal total = i.getTotalAmount() == null ? BigDecimal.ZERO : i.getTotalAmount();
+        return i.getPaidAmount() == null ? total : total.subtract(i.getPaidAmount()).max(BigDecimal.ZERO);
     }
 
     private static int soTienChip(Invoice i) {
-        BigDecimal total = i.getTotalAmount() == null ? BigDecimal.ZERO : i.getTotalAmount();
+        BigDecimal total = conLai(i); // chỉ thu phần CÒN LẠI (hóa đơn có thể đã chuyển khoản một phần)
         int units = total.divide(BigDecimal.valueOf(DON_VI), 0, RoundingMode.CEILING).intValueExact();
         if (units <= 0) throw new IllegalArgumentException("Hóa đơn không có số tiền");
         if (units > CardCrypto.MAX_AMOUNT) throw new IllegalArgumentException("Hóa đơn vượt hạn mức ví trên thẻ (30 triệu)");
@@ -561,6 +575,12 @@ public class MayQuetService {
             String at = str(it.get("at"));
             SmartCard c = cardRepository.findByCardUid(str(it.get("cardUid")).toUpperCase()).orElse(null);
             if (c == null) continue;
+            // Cả lô là 1 transaction: 1 bản ghi ném lỗi => rollback MỌI bản ghi (kể cả giao dịch đã trừ tiền trên chip).
+            // Thẻ đã thu hồi (không còn người giữ) => NPE ở tenantId: bỏ qua + cảnh báo.
+            if (c.getTenant() == null) {
+                canhBao.add("Bỏ qua bản ghi offline " + type + " của thẻ " + c.getCardUid() + ": thẻ không còn gán người thuê");
+                continue;
+            }
             switch (type) {
                 case "GATE" -> {
                     logOffline(c, Enum.CardAccessAction.GATE_OPEN, terminalId, "PIN chip + mã cửa", at);
@@ -635,18 +655,35 @@ public class MayQuetService {
                 .performedBy("Máy quẹt " + terminalId + " (offline)").build());
         if (!hopLe) return "Biên lai HĐ #" + invoiceId + " của thẻ " + c.getCardUid() + " có chữ ký chip SAI – không gạch nợ";
         c.setLastKnownBalance(balance);
-        if (inv == null || !CHUA_TRA.contains(inv.getStatus())) {
+        if (inv == null || inv.getStatus() == null || !CHUA_TRA.contains(inv.getStatus())) { // Set.of ném NPE với null
             return "HĐ #" + invoiceId + " đã được trả trước đó – thẻ " + c.getCardUid() + " bị trừ " + amount * 1000L + "đ, cần hoàn tiền";
         }
-        if (soTienChip(inv) != amount) return "HĐ #" + invoiceId + " số tiền không khớp – không gạch nợ";
+        // invoiceId do máy quẹt gửi và KHÔNG nằm trong chữ ký chip => phải là hóa đơn của chính người giữ thẻ,
+        // nếu không biên lai thẻ A gạch được nợ phòng khác.
+        if (!hoaDonCuaChuThe(inv, c)) {
+            return "HĐ #" + invoiceId + " không thuộc người giữ thẻ " + c.getCardUid() + " – không gạch nợ, thẻ bị trừ " + amount * 1000L + "đ, cần hoàn tiền";
+        }
+        int canThu;
+        try {
+            canThu = soTienChip(inv);
+        } catch (IllegalArgumentException e) { // hóa đơn 0đ / vượt hạn mức ví: không làm hỏng cả lô
+            return "HĐ #" + invoiceId + ": " + e.getMessage() + " – không gạch nợ, thẻ bị trừ " + amount * 1000L + "đ, cần đối soát";
+        }
+        if (canThu != amount) return "HĐ #" + invoiceId + " số tiền không khớp – không gạch nợ";
         LocalDateTime now = LocalDateTime.now();
+        BigDecimal thuLanNay = conLai(inv);
         inv.setPaidAmount(inv.getTotalAmount());
         inv.setStatus(Enum.InvoiceStatus.PAID);
         inv.setUpdatedAt(now);
-        paymentRepository.save(Payment.builder().invoice(inv).transactionId("CARD-" + tx.getId()).amountPaid(inv.getTotalAmount())
+        paymentRepository.save(Payment.builder().invoice(inv).transactionId("CARD-" + tx.getId()).amountPaid(thuLanNay)
                 .paymentMethod("SMART_CARD_OFFLINE").paymentTime(thoiDiem(at)).createdAt(now)
                 .transferContent("Thẻ " + c.getCardUid() + " – máy quẹt " + terminalId + " (offline, PIN)").build());
         return null;
+    }
+
+    static boolean hoaDonCuaChuThe(Invoice inv, SmartCard c) {
+        return inv.getContract() != null && inv.getContract().getTenant() != null && c.getTenant() != null
+                && java.util.Objects.equals(inv.getContract().getTenant().getId(), c.getTenant().getId());
     }
 
     private void logOffline(SmartCard c, Enum.CardAccessAction action, String terminalId, String note, String at) {

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:qlpt_frontend/Source/scr/HomePage/User/UseScreen.dart';
 import 'package:qlpt_frontend/Source/scr/Login/CardQuetScreen.dart';
+import 'package:qlpt_frontend/Source/scr/Login/RegisterScreen.dart';
 import '../../api/Login/LoginAPI.dart';
 import '../../security/Security.dart';
 import '../HomePage/landlady/landladyScreen.dart';
@@ -54,6 +55,14 @@ class _LoginScreenState extends State<LoginScreen> {
       String? role = await Security.getRole();
 
       if (!mounted) return;
+
+      // App chỉ có giao diện Chủ trọ / Người thuê. Vai trò khác (ADMIN…) trước đây báo "thành công" rồi đứng yên.
+      if (role != "LANDLORD" && role != "TENANT") {
+        await Security.logout();
+        if (!mounted) return;
+        setState(() => _errorMessage = "Tài khoản quyền ${role ?? 'không xác định'} không dùng được ứng dụng này");
+        return;
+      }
 
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
@@ -213,8 +222,13 @@ class _LoginScreenState extends State<LoginScreen> {
                 children: [
                   const Text("Chưa có tài khoản?"),
                   TextButton(
-                    onPressed: () {
-                      // TODO: Mở trang Đăng ký
+                    onPressed: () async {
+                      final email = await Navigator.push<String>(
+                          context, MaterialPageRoute(builder: (_) => const RegisterScreen()));
+                      if (email != null && mounted) {
+                        _emailController.text = email; // đăng ký xong: điền sẵn email để đăng nhập
+                        _passwordController.clear();
+                      }
                     },
                     child: const Text(
                       "Đăng ký ngay",

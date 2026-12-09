@@ -57,12 +57,14 @@ class _ManageUserScreenState extends State<ManageUserScreen> {
     });
     try {
       final users = await ManageUserAPI.getAllUsers();
+      if (!mounted) return; // rời màn / đăng xuất trong lúc tải
       setState(() {
         _users = users;
         _isLoading = false;
         _applyFilter();
       });
     } catch (e) {
+      if (!mounted) return;
       setState(() {
         _errorMessage = e.toString().replaceAll("Exception: ", "");
         _isLoading = false;

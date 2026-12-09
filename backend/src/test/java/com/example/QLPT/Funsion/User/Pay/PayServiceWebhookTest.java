@@ -23,13 +23,15 @@ class PayServiceWebhookTest {
 
     private static final String ACCOUNT = "0356196602";
     private InvoiceRepository invoices;
+    private com.example.QLPT.Repository.PaymentRepository payments;
     private PayService pay;
     private Invoice invoice;
 
     @BeforeEach
     void setUp() {
         invoices = mock(InvoiceRepository.class);
-        pay = new PayService(invoices, mock(KiemQuyenSoHuu.class), mock(FcmNotificationService.class));
+        payments = mock(com.example.QLPT.Repository.PaymentRepository.class);
+        pay = new PayService(invoices, mock(KiemQuyenSoHuu.class), mock(FcmNotificationService.class), payments);
         ReflectionTestUtils.setField(pay, "accountNo", ACCOUNT);
         ReflectionTestUtils.setField(pay, "sepayWebhookApiKey", "test-sepay-key-123");
 
@@ -82,9 +84,23 @@ class PayServiceWebhookTest {
     }
 
     @Test
-    void underpaymentDoesNotPayInvoice() {
-        pay.processSePayWebhook(req("in", ACCOUNT, "2499999"));
-        verify(invoices, never()).save(any());
+    void underpaymentIsRecordedAsPartialThenCompletes() {
+        pay.processSePayWebhook(req("in", ACCOUNT, "1000000"));
+        assertEquals(Enum.InvoiceStatus.PARTIALLY_PAID, invoice.getStatus()); // chưa đủ: không PAID
+        assertEquals(0, new BigDecimal("1000000").compareTo(invoice.getPaidAmount()));
+        assertEquals(0, new BigDecimal("1500000").compareTo(PayService.conLai(invoice)));
+        verify(payments, times(1)).save(any()); // tiền đã nhận không mất dấu
+
+        pay.processSePayWebhook(req("in", ACCOUNT, "1500000"));
+        assertEquals(Enum.InvoiceStatus.PAID, invoice.getStatus());
+        assertEquals(0, BigDecimal.ZERO.compareTo(PayService.conLai(invoice)));
+        verify(payments, times(2)).save(any());
+    }
+
+    @Test
+    void outgoingTransferRecordsNoPayment() {
+        pay.processSePayWebhook(req("out", ACCOUNT, "2500000"));
+        verify(payments, never()).save(any());
     }
 
     @Test
@@ -92,5 +108,17 @@ class PayServiceWebhookTest {
         pay.processSePayWebhook(req("in", ACCOUNT, "2500000"));
         verify(invoices).save(invoice);
         assertEquals(Enum.InvoiceStatus.PAID, invoice.getStatus());
+    }
+
+    @Test
+    void retriedWebhookIsNotCountedTwice() {
+        PayDTO.SePayWebhookRequest r = req("in", ACCOUNT, "1000000");
+        r.setId(777L);
+        pay.processSePayWebhook(r);
+        assertEquals(Enum.InvoiceStatus.PARTIALLY_PAID, invoice.getStatus());
+        when(payments.existsByTransactionId("SEPAY-777")).thenReturn(true); // đã ghi
+        pay.processSePayWebhook(r);                                         // SePay gửi lại
+        assertEquals(0, new BigDecimal("1000000").compareTo(invoice.getPaidAmount()));
+        verify(payments, times(1)).save(any());
     }
 }

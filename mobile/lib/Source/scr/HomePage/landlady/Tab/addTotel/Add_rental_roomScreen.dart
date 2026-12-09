@@ -37,6 +37,23 @@ class _AddRentalRoomScreenState extends State<AddRentalRoomScreen> {
   String _selectedDistrictName = "";
   String _selectedWardName = "";
 
+  // Lỗi tải danh mục hành chính (API ngoài) + hành động tải lại tương ứng
+  String? _addrError;
+  VoidCallback? _addrRetry;
+
+  void _addrFail(String what, VoidCallback retry, Object e) {
+    debugPrint("Lỗi tải $what: $e");
+    if (!mounted) return;
+    setState(() {
+      _addrError = "Không tải được danh sách $what (cần Internet). Hãy thử lại.";
+      _addrRetry = retry;
+    });
+  }
+
+  void _addrOk() {
+    if (_addrError != null) _addrError = null;
+  }
+
   @override
   void initState() {
     super.initState();
@@ -63,10 +80,13 @@ class _AddRentalRoomScreenState extends State<AddRentalRoomScreen> {
         if (!mounted) return;
         setState(() {
           _provinces = decoded;
+          _addrOk();
         });
+      } else {
+        _addrFail("Tỉnh/Thành", _fetchProvinces, "HTTP ${response.statusCode}");
       }
     } catch (e) {
-      debugPrint("Lỗi tải Tỉnh/Thành: $e");
+      _addrFail("Tỉnh/Thành", _fetchProvinces, e);
     }
   }
 
@@ -75,13 +95,17 @@ class _AddRentalRoomScreenState extends State<AddRentalRoomScreen> {
       final response = await http.get(Uri.parse('https://provinces.open-api.vn/api/p/$provinceCode?depth=2'));
       if (response.statusCode == 200) {
         final decoded = await JsonIsolate.decode(response.bodyBytes);
-        if (!mounted) return;
+        // Đổi tỉnh nhanh: phản hồi của tỉnh CŨ về sau không được ghi đè danh sách của tỉnh mới
+        if (!mounted || _selectedProvinceCode != provinceCode) return;
         setState(() {
           _districts = decoded['districts'];
+          _addrOk();
         });
+      } else {
+        _addrFail("Quận/Huyện", () => _fetchDistricts(provinceCode), "HTTP ${response.statusCode}");
       }
     } catch (e) {
-      debugPrint("Lỗi tải Quận/Huyện: $e");
+      _addrFail("Quận/Huyện", () => _fetchDistricts(provinceCode), e);
     }
   }
 
@@ -90,13 +114,16 @@ class _AddRentalRoomScreenState extends State<AddRentalRoomScreen> {
       final response = await http.get(Uri.parse('https://provinces.open-api.vn/api/d/$districtCode?depth=2'));
       if (response.statusCode == 200) {
         final decoded = await JsonIsolate.decode(response.bodyBytes);
-        if (!mounted) return;
+        if (!mounted || _selectedDistrictCode != districtCode) return; // như trên
         setState(() {
           _wards = decoded['wards'];
+          _addrOk();
         });
+      } else {
+        _addrFail("Phường/Xã", () => _fetchWards(districtCode), "HTTP ${response.statusCode}");
       }
     } catch (e) {
-      debugPrint("Lỗi tải Phường/Xã: $e");
+      _addrFail("Phường/Xã", () => _fetchWards(districtCode), e);
     }
   }
   // ===========================================================================
@@ -110,7 +137,7 @@ class _AddRentalRoomScreenState extends State<AddRentalRoomScreen> {
 
     try {
       String fullAddress =
-          "${_streetController.text.trim()},$_selectedWardName, $_selectedDistrictName,$_selectedProvinceName";
+          "${_streetController.text.trim()}, $_selectedWardName, $_selectedDistrictName, $_selectedProvinceName";
 
       var request = CreatePropertyRequest(
         name: _nameController.text.trim(),
@@ -263,6 +290,24 @@ class _AddRentalRoomScreenState extends State<AddRentalRoomScreen> {
                 style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Colors.blueGrey),
               ),
               const SizedBox(height: 10),
+              if (_addrError != null)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 10),
+                  child: Row(children: [
+                    const Icon(Icons.wifi_off, color: Colors.redAccent),
+                    const SizedBox(width: 8),
+                    Expanded(child: Text(_addrError!, style: const TextStyle(color: Colors.redAccent))),
+                    TextButton.icon(
+                      onPressed: () {
+                        final retry = _addrRetry;
+                        setState(() => _addrError = null);
+                        retry?.call();
+                      },
+                      icon: const Icon(Icons.refresh),
+                      label: const Text("Tải lại"),
+                    ),
+                  ]),
+                ),
 
               _buildDropdown(
                 label: "Tỉnh / Thành phố",

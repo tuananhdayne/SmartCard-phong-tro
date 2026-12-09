@@ -101,6 +101,11 @@ public class LandlordPropertyService {
     @Transactional
     public LandlordRoomDTO updateRoom(Long roomId, RoomRequestDTO request) {
         Room room = soHuu.phongCuaToi(roomId);
+        // Như LandlordManageService.updateRoom: không cho 2 phòng trùng số trong cùng khu (thẻ/hóa đơn/kiosk mơ hồ)
+        if (request.getRoomNumber() != null && !request.getRoomNumber().equals(room.getRoomNumber())
+                && roomRepository.existsByPropertyIdAndRoomNumber(room.getProperty().getId(), request.getRoomNumber())) {
+            throw new IllegalArgumentException("Phòng [" + request.getRoomNumber() + "] đã tồn tại trong khu trọ này!");
+        }
 
         room.setRoomNumber(request.getRoomNumber());
         room.setBasePrice(request.getBasePrice());
@@ -142,6 +147,11 @@ public class LandlordPropertyService {
         // 1. Chuyển phòng thành ĐÃ THUÊ
         if (tenant.getRole() != Enum.Role.TENANT) {
             throw new IllegalArgumentException("Tài khoản phải là khách thuê!");
+        }
+        // Một khách chỉ được có 1 hợp đồng ACTIVE: hợp đồng thứ 2 làm UserService (findFirst) hiện sai phòng/hóa đơn
+        // và khiến chủ trọ cũ vẫn coi khách là "của tôi".
+        if (!contractRepository.findByTenantIdAndStatus(tenant.getId(), Enum.ContractStatus.ACTIVE).isEmpty()) {
+            throw new IllegalArgumentException("Khách này đang có hợp đồng thuê ở phòng khác – cần trả phòng cũ trước!");
         }
         room.setStatus(Enum.RoomStatus.RENTED);
         roomRepository.save(room);

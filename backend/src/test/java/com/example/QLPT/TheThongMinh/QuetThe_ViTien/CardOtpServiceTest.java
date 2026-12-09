@@ -140,6 +140,22 @@ class CardOtpServiceTest {
     }
 
     @Test
+    void terminalResignForNewNonceIsBounded() {
+        CardOtpService.OtpRequest r = create(1, 10, CREDIT, 300);
+        svc.authorize(r.id(), "UID1", r.code(), "N0", (t, a) -> "P0");
+        for (int i = 1; i <= CardOtpService.MAX_RESIGNS; i++) {
+            String n = "N" + i;
+            assertEquals("P" + i, svc.authorize(r.id(), "UID1", r.code(), n, (t, a) -> "P" + n.substring(1)).payloadHex());
+        }
+        // Thêm 1 nonce mới nữa => từ chối (1 OTP không được thành vô số lệnh nạp)
+        assertThrows(IllegalArgumentException.class,
+                () -> svc.authorize(r.id(), "UID1", r.code(), "NX", (t, a) -> "PX"));
+        // Gọi lại với nonce hiện tại vẫn trả payload cũ
+        String last = "N" + CardOtpService.MAX_RESIGNS;
+        assertEquals("P" + CardOtpService.MAX_RESIGNS, svc.authorize(r.id(), "UID1", r.code(), last, (t, a) -> "NEW").payloadHex());
+    }
+
+    @Test
     void receiptRequiresAuthorizeAndIsSingleUse() {
         CardOtpService.OtpRequest r = create(1, 10, CREDIT, 300);
         assertThrows(IllegalArgumentException.class, () -> svc.takeAuthorized(r.id()));
