@@ -1,0 +1,7 @@
+{
+  "ServerUrl": "http://127.0.0.1:8080",
+  "BridgeUrl": "http://127.0.0.1:8088",
+  "TerminalId": "MAY-QUET-01",
+  "TerminalSecret": "<TERMINAL_SECRET trong .env>",
+  "BridgeSecret": "<CARD_BRIDGE_TERMINAL_SECRET trong .env>"
+}

@@ -23,7 +23,8 @@ namespace MayQuetThe
             string path = Path.Combine(AppContext.BaseDirectory, "mayquet.json");
             if (!File.Exists(path))
             {
-                MessageBox.Show("Không tìm thấy file cấu hình " + path, "Máy quẹt thẻ", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                MessageBox.Show("Không tìm thấy file cấu hình " + path
+                    + "\n\nỞ thư mục gốc repo chạy: java tools/GenSecrets.java (sinh mayquet.json chứa khóa máy)", "Máy quẹt thẻ", MessageBoxButtons.OK, MessageBoxIcon.Error);
                 return;
             }
             var cfg = JsonDocument.Parse(File.ReadAllText(path)).RootElement;

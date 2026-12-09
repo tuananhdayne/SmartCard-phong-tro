@@ -92,12 +92,15 @@ class CardQuetAPI {
   // ============================ HTTP ============================
   // Máy kiosk ký mọi request bằng khóa RIÊNG của máy (server: app.card.terminal-secrets, CardGatewayAuthFilter):
   //   HMAC-SHA256( timestamp \n METHOD \n path \n SHA256_HEX_HOA(body) ) -> Base64
-  // Khóa demo mặc định; máy thật build với:  --dart-define=KIOSK_ID=... --dart-define=KIOSK_SECRET=...
+  // Khóa KHÔNG nằm trong code: flutter run --dart-define-from-file=dart_defines.json
+  // (file sinh bằng: java tools/GenSecrets.java ở thư mục gốc repo, không commit)
   static const String _kioskId = String.fromEnvironment('KIOSK_ID', defaultValue: 'KIOSK-APP-01');
-  static const String _kioskSecret = String.fromEnvironment('KIOSK_SECRET',
-      defaultValue: '8fde5016f34411b4c0d36360d30663797f96e3f53531070e2e8e20893fa64cb5');
+  static const String _kioskSecret = String.fromEnvironment('KIOSK_SECRET');
 
   static Map<String, String> _signedHeaders(String method, String path, List<int> body) {
+    if (_kioskSecret.isEmpty) {
+      throw StateError('Thiếu KIOSK_SECRET – chạy app với --dart-define-from-file=dart_defines.json');
+    }
     final ts = DateTime.now().millisecondsSinceEpoch.toString();
     final bodyHash = sha256.convert(body).toString().toUpperCase();
     final canonical = '$ts\n$method\n${Uri.parse(path).path}\n$bodyHash';
