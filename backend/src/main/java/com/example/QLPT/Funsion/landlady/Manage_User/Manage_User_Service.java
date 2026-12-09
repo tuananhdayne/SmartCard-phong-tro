@@ -140,7 +140,7 @@ public class Manage_User_Service {
 
     @Transactional
     public Manage_User_DTO updateUser(Long id, Manage_User_DTO dto) {
-        User existingUser = khachCuaToi(id);
+        User existingUser = khachCuaToiDeSua(id);
 
         // Chỉ ghi trường được gửi lên – thiếu field không được xóa trắng họ tên / SĐT / CCCD đang có
         if (dto.getFullName() != null && !dto.getFullName().isBlank()) existingUser.setFullName(dto.getFullName().trim());
@@ -243,6 +243,19 @@ public class Manage_User_Service {
         boolean cuaToi = all.stream().anyMatch(c -> com.example.QLPT.Security.KiemQuyenSoHuu.laChuCua(c.getRoom(), me));
         boolean dangThueNoiKhac = all.stream().anyMatch(c -> c.getStatus() == Enum.ContractStatus.ACTIVE);
         if (!cuaToi && dangThueNoiKhac) throw new RuntimeException("Khách này đang thuê ở khu trọ khác – bạn không có quyền!");
+        return u;
+    }
+
+    /**
+     * Sửa thông tin (họ tên, SĐT, CCCD, ảnh – dữ liệu ghi lên thẻ): chặt hơn khachCuaToi().
+     * Từng thuê của tôi nhưng NAY đang thuê ở chủ trọ khác => chỉ xem lịch sử, không được sửa.
+     */
+    private User khachCuaToiDeSua(Long id) {
+        User u = khachCuaToi(id);
+        User me = soHuu.nguoiDangNhap();
+        boolean dangThueNoiKhac = contractRepository.findByTenantIdAndStatus(id, Enum.ContractStatus.ACTIVE).stream()
+                .anyMatch(c -> !com.example.QLPT.Security.KiemQuyenSoHuu.laChuCua(c.getRoom(), me));
+        if (dangThueNoiKhac) throw new RuntimeException("Khách này hiện đang thuê ở khu trọ khác – bạn chỉ xem được lịch sử, không sửa được!");
         return u;
     }
 

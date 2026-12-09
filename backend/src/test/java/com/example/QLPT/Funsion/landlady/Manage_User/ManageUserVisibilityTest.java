@@ -68,4 +68,28 @@ class ManageUserVisibilityTest {
         List<Long> seen = svc.getAllUsers().stream().map(Manage_User_DTO::getId).sorted().collect(Collectors.toList());
         assertEquals(List.of(10L, 11L, 12L, 14L), seen);
     }
+
+    /** Từng thuê của tôi, nay thuê chỗ khác => không được sửa thông tin ghi lên thẻ ở nơi mới. */
+    @Test
+    void formerLandlordCannotEditTenantNowRentingElsewhere() {
+        User me = user(1, Enum.Role.LANDLORD), other = user(2, Enum.Role.LANDLORD);
+        User moved = user(20, Enum.Role.TENANT);
+        UserRepository users = mock(UserRepository.class);
+        ContractRepository contracts = mock(ContractRepository.class);
+        KiemQuyenSoHuu soHuu = mock(KiemQuyenSoHuu.class);
+        when(soHuu.nguoiDangNhap()).thenReturn(me);
+        when(users.findById(20L)).thenReturn(java.util.Optional.of(moved));
+        Contract past = contract(moved, me, Enum.ContractStatus.TERMINATED);
+        Contract now = contract(moved, other, Enum.ContractStatus.ACTIVE);
+        when(contracts.findByTenantId(20L)).thenReturn(List.of(past, now));
+        when(contracts.findByTenantIdAndStatus(20L, Enum.ContractStatus.ACTIVE)).thenReturn(List.of(now));
+        Manage_User_Service svc = new Manage_User_Service(users, contracts, mock(InvoiceRepository.class), mock(PasswordEncoder.class),
+                mock(TenantProfileRepository.class), mock(MediaStorageService.class), soHuu, mock(SmartCardService.class));
+
+        Manage_User_DTO dto = new Manage_User_DTO();
+        dto.setFullName("Doi Ten");
+        RuntimeException e = org.junit.jupiter.api.Assertions.assertThrows(RuntimeException.class, () -> svc.updateUser(20L, dto));
+        org.junit.jupiter.api.Assertions.assertTrue(e.getMessage().contains("khu trọ khác"));
+        verify(users, never()).save(any());
+    }
 }
