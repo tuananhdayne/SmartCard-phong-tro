@@ -1,6 +1,8 @@
 // Đường dẫn: lib/Source/security/Security.dart
 
 import 'package:flutter/foundation.dart';
+import 'package:http/http.dart' as http;
+import 'package:qlpt_frontend/Source/api/API_total.dart';
 import 'package:qlpt_frontend/Source/api/SyncedApi.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -41,6 +43,18 @@ class Security {
   // Xóa dữ liệu khi Đăng xuất (kèm database phụ của tài khoản này)
   static Future<void> logout() async {
     final prefs = await SharedPreferences.getInstance();
+    // Gỡ FCM token trên server TRƯỚC khi xóa JWT: máy dùng chung không còn nhận OTP ví / mã đặt lại PIN của
+    // tài khoản vừa đăng xuất. Lỗi mạng không chặn đăng xuất.
+    if ((prefs.getString(_tokenKey) ?? '').isNotEmpty) {
+      try {
+        final headers = Map<String, String>.from(await ApiTotal.getAuthHeaders());
+        await http
+            .post(Uri.parse('${ApiTotal.baseUrl}/api/auth/logout-fcm'), headers: headers)
+            .timeout(const Duration(seconds: 3));
+      } catch (e) {
+        debugPrint("[Security] Không gỡ được FCM token trên server: $e");
+      }
+    }
     await prefs.remove(_tokenKey);
     await prefs.remove(_roleKey);
     _token = null;

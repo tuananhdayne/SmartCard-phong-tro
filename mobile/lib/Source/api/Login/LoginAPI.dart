@@ -14,7 +14,8 @@ class LoginAPI {
     // LẤY FCM TOKEN CỦA THIẾT BỊ TRƯỚC KHI ĐĂNG NHẬP
     String? fcmToken;
     try {
-      fcmToken = await FirebaseMessaging.instance.getToken();
+      // Không có Google Play / mạng chậm: getToken có thể treo => nút Đăng nhập quay mãi. Tối đa 5 giây.
+      fcmToken = await FirebaseMessaging.instance.getToken().timeout(const Duration(seconds: 5));
       print("-> FCM Token lấy được lúc đăng nhập: $fcmToken");
     } catch (e) {
       print("-> Lỗi không lấy được FCM Token: $e");
