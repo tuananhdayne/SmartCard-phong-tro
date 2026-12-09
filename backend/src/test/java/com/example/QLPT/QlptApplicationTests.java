@@ -58,7 +58,7 @@ class QlptApplicationTests {
         try (var stream = QlptApplicationTests.class.getResourceAsStream("/application.properties")) { config.load(stream); }
         url = System.getenv().getOrDefault("TEST_DATABASE_URL", config.getProperty("spring.datasource.url"));
         username = System.getenv().getOrDefault("TEST_DATABASE_USERNAME", config.getProperty("spring.datasource.username"));
-        password = System.getenv().getOrDefault("TEST_DATABASE_PASSWORD", config.getProperty("spring.datasource.password"));
+        password = System.getenv().getOrDefault("TEST_DATABASE_PASSWORD", giaiPlaceholder(config.getProperty("spring.datasource.password")));
         try (var c = DriverManager.getConnection(url, username, password); var s = c.createStatement()) { s.execute("CREATE SCHEMA " + SCHEMA); }
         registry.add("spring.datasource.url", () -> url + (url.contains("?") ? "&" : "?") + "currentSchema=" + SCHEMA);
         registry.add("spring.datasource.username", () -> username);
@@ -67,8 +67,30 @@ class QlptApplicationTests {
         // Ảnh test ghi vào thư mục tạm, không đè ảnh thật trong storage/ (id người dùng test có thể trùng id thật)
         MEDIA = java.nio.file.Files.createTempDirectory("qlpt-test-media");
         registry.add("app.media.storage-dir", () -> MEDIA.toString());
+        registry.add("payment.sepay-webhook-api-key", () -> WEBHOOK_KEY); // webhook public bắt buộc API key
     }
     static java.nio.file.Path MEDIA;
+    static final String WEBHOOK_KEY = "test-webhook-key";
+
+    void webhook(long amount, String content) throws Exception {
+        mvc.perform(post("/api/pay/sepay-webhook").header("Authorization", "Apikey " + WEBHOOK_KEY).contentType("application/json")
+                .content(json.writeValueAsBytes(Map.of("transferAmount", amount, "content", content)))).andExpect(status().isOk());
+    }
+
+    /** application.properties để "${DB_PASSWORD}" (secret nằm trong .env) => lấy giá trị thật: biến môi trường, rồi .env / ../.env. */
+    static String giaiPlaceholder(String v) throws java.io.IOException {
+        if (v == null || !v.startsWith("${") || !v.endsWith("}")) return v;
+        String key = v.substring(2, v.length() - 1).split(":", 2)[0];
+        if (System.getenv(key) != null) return System.getenv(key);
+        for (String f : new String[]{".env", "../.env"}) {
+            var path = java.nio.file.Path.of(f);
+            if (!java.nio.file.Files.exists(path)) continue;
+            var env = new Properties();
+            try (var r = java.nio.file.Files.newBufferedReader(path)) { env.load(r); }
+            if (env.getProperty(key) != null) return env.getProperty(key);
+        }
+        throw new IllegalStateException("Thiếu " + key + " – chạy: java tools/GenSecrets.java");
+    }
     @AfterAll static void cleanup() throws Exception {
         try (var walk = java.nio.file.Files.walk(MEDIA)) {
             walk.sorted(java.util.Comparator.reverseOrder()).forEach(f -> f.toFile().delete());
@@ -106,7 +128,9 @@ class QlptApplicationTests {
         var request = org.springframework.test.web.servlet.request.MockMvcRequestBuilders.request(org.springframework.http.HttpMethod.valueOf(method), path);
         if (email != null) request.with(user(email).roles(role));
         if (body != null) request.contentType("application/json").content(json.writeValueAsBytes(body));
-        var response = mvc.perform(request).andExpect(status().is2xxSuccessful()).andReturn().getResponse().getContentAsString();
+        var res = mvc.perform(request).andReturn().getResponse();
+        var response = res.getContentAsString(java.nio.charset.StandardCharsets.UTF_8);
+        if (res.getStatus() / 100 != 2) throw new AssertionError(method + " " + path + " => " + res.getStatus() + ": " + response);
         return response.startsWith("{") || response.startsWith("[") ? json.readTree(response) : json.getNodeFactory().textNode(response);
     }
     long property() throws Exception {
@@ -119,7 +143,7 @@ class QlptApplicationTests {
         String phone = "09" + String.format("%08d", r.nextInt(100_000_000));
         String cccd = String.format("%06d%06d", r.nextInt(1_000_000), r.nextInt(1_000_000));
         return Map.of("email", email, "password", "123456", "fullName", fullName, "phoneNumber", phone, "identityNumber", cccd,
-                "dateOfBirth", "2000-05-20", "photoBase64", PORTRAIT);
+                "dateOfBirth", "2000-05-20", "hometown", "Phường Dịch Vọng, Thành phố Hà Nội", "photoBase64", PORTRAIT);
     }
     /** Ảnh chân dung nhỏ (bắt buộc khi đăng ký vì sẽ ghi lên thẻ). */
     static final String PORTRAIT = portrait();
@@ -159,8 +183,9 @@ class QlptApplicationTests {
         call("GET", "/api/landlord/room-services/catalog", null, landlord, "LANDLORD");
         call("GET", "/api/landlord/room-services/room/" + r, null, landlord, "LANDLORD");
         var data = new MockMultipartFile("data", "data.json", "application/json", json.writeValueAsBytes(Map.of("billingCycle", "01-2026", "oldElectricity", 0, "newElectricity", 10, "oldWater", 0, "newWater", 2)));
-        var image = new MockMultipartFile("image", "meter.jpg", "image/jpeg", new byte[]{1,2,3});
-        var result = mvc.perform(multipart("/api/landlord/room-services/room/" + r + "/record-utility").file(data).file(image).with(user(landlord).roles("LANDLORD"))).andExpect(status().isOk()).andReturn();
+        var image = new MockMultipartFile("image", "meter.png", "image/png", java.util.Base64.getDecoder().decode(PORTRAIT)) /* phải là ảnh thật: server kiểm tra */;
+        var result = mvc.perform(multipart("/api/landlord/room-services/room/" + r + "/record-utility").file(data).file(image).with(user(landlord).roles("LANDLORD"))).andReturn();
+        assertThat(result.getResponse().getStatus()).as(result.getResponse().getContentAsString(java.nio.charset.StandardCharsets.UTF_8)).isEqualTo(200);
         String imageUrl = json.readTree(result.getResponse().getContentAsString()).get("meterImageUrl").asText();
         try {
             var contract = contracts.findByRoomIdAndStatus(r, Enum.ContractStatus.ACTIVE).orElseThrow();
@@ -191,7 +216,7 @@ class QlptApplicationTests {
         mvc.perform(post("/api/landlady/users").with(user(landlord).roles("LANDLORD")).contentType("application/json")
                 .content(json.writeValueAsBytes(Map.of("email", UUID.randomUUID() + "@test.test", "fullName", "No photo")))).andExpect(status().isBadRequest());
         var tenant = call("POST", "/api/landlady/users", Map.of("email", UUID.randomUUID() + "@test.test", "fullName", "New tenant",
-                "dateOfBirth", "1999-01-02", "photoBase64", PORTRAIT), landlord, "LANDLORD");
+                "dateOfBirth", "1999-01-02", "hometown", "Phường Dịch Vọng, Thành phố Hà Nội", "photoBase64", PORTRAIT), landlord, "LANDLORD");
         assertThat(tenant.get("hasPhoto").asBoolean()).isTrue();
         assertThat(tenant.get("dateOfBirth").asText()).isEqualTo("1999-01-02");
         assertThat(tenant.has("photoBase64")).isFalse();
@@ -257,10 +282,13 @@ class QlptApplicationTests {
         User tenant = users.saveAndFlush(User.builder().email(UUID.randomUUID() + "@test.test").password("unused").role(Enum.Role.TENANT).status(Enum.UserStatus.ACTIVE).build());
         call("POST", "/api/landlord/properties/rooms/" + r + "/assign-tenant", Map.of("tenantId", tenant.getId()), landlord, "LANDLORD");
         var invoice = invoices.saveAndFlush(com.example.QLPT.Enity.Invoice.builder().contract(contracts.findByRoomIdAndStatus(r, Enum.ContractStatus.ACTIVE).orElseThrow()).totalAmount(new java.math.BigDecimal("1000000")).status(Enum.InvoiceStatus.UNPAID).paymentCode("HD123ABC").billingCycle("02-2026").build());
-        call("POST", "/api/pay/sepay-webhook", Map.of("transferAmount", 100, "content", "HD123ABC"), null, null);
-        assertThat(invoices.findById(invoice.getId()).orElseThrow().getStatus()).isEqualTo(Enum.InvoiceStatus.UNPAID);
-        call("POST", "/api/pay/sepay-webhook", Map.of("transferAmount", 1000000, "content", "HD123ABC"), null, null);
-        call("POST", "/api/pay/sepay-webhook", Map.of("transferAmount", 1000000, "content", "HD123ABC"), null, null);
+        // Không có API key => 401, không gạch nợ
+        mvc.perform(post("/api/pay/sepay-webhook").contentType("application/json")
+                .content(json.writeValueAsBytes(Map.of("transferAmount", 1000000, "content", "HD123ABC")))).andExpect(status().isUnauthorized());
+        webhook(100, "HD123ABC"); // chuyển thiếu => ghi nhận một phần
+        assertThat(invoices.findById(invoice.getId()).orElseThrow().getStatus()).isEqualTo(Enum.InvoiceStatus.PARTIALLY_PAID);
+        webhook(1000000, "HD123ABC");
+        webhook(1000000, "HD123ABC"); // gửi lại (replay) => vẫn PAID
         assertThat(invoices.findById(invoice.getId()).orElseThrow().getStatus()).isEqualTo(Enum.InvoiceStatus.PAID);
     }
     @org.junit.jupiter.params.ParameterizedTest
