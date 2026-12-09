@@ -47,11 +47,12 @@ public class Manage_User_Controller {
 
     // --- MỚI: API LẤY LỊCH SỬ THUÊ NHÀ (THAY THẾ DELETE) ---
     @GetMapping("/{id}/history")
-    public ResponseEntity<List<Manage_User_DTO.TenantHistory>> getUserHistory(@PathVariable Long id) {
+    public ResponseEntity<?> getUserHistory(@PathVariable Long id) {
         try {
             return ResponseEntity.ok(manageUserService.getUserHistory(id));
         } catch (RuntimeException e) {
-            return ResponseEntity.badRequest().body(null);
+            // trước đây body null => app chỉ thấy 400 trống, không biết lý do (khách thuê nơi khác, id sai…)
+            return ResponseEntity.badRequest().body(com.example.QLPT.Config.ApiErrors.message(e));
         }
     }
 }
