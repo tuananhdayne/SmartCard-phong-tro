@@ -266,12 +266,13 @@ public class MayQuetService {
             return out;
         }
         LocalDateTime now = LocalDateTime.now();
+        BigDecimal thuLanNay = conLai(inv);
         inv.setPaidAmount(inv.getTotalAmount());
         inv.setStatus(Enum.InvoiceStatus.PAID);
         inv.setUpdatedAt(now);
         invoiceRepository.save(inv);
         paymentRepository.save(Payment.builder()
-                .invoice(inv).transactionId("CARD-" + r.getTransactionId()).amountPaid(inv.getTotalAmount())
+                .invoice(inv).transactionId("CARD-" + r.getTransactionId()).amountPaid(thuLanNay)
                 .paymentMethod("SMART_CARD").paymentTime(now).createdAt(now)
                 .transferContent("Thẻ " + c.getCardUid() + " – máy quẹt " + terminalId).build());
         out.put("paid", true);
@@ -299,8 +300,13 @@ public class MayQuetService {
         return contractRepository.findByRoomIdAndStatus(c.getRoom().getId(), Enum.ContractStatus.ACTIVE).orElse(null);
     }
 
-    private static int soTienChip(Invoice i) {
+    private static BigDecimal conLai(Invoice i) {
         BigDecimal total = i.getTotalAmount() == null ? BigDecimal.ZERO : i.getTotalAmount();
+        return i.getPaidAmount() == null ? total : total.subtract(i.getPaidAmount()).max(BigDecimal.ZERO);
+    }
+
+    private static int soTienChip(Invoice i) {
+        BigDecimal total = conLai(i); // chỉ thu phần CÒN LẠI (hóa đơn có thể đã chuyển khoản một phần)
         int units = total.divide(BigDecimal.valueOf(DON_VI), 0, RoundingMode.CEILING).intValueExact();
         if (units <= 0) throw new IllegalArgumentException("Hóa đơn không có số tiền");
         if (units > CardCrypto.MAX_AMOUNT) throw new IllegalArgumentException("Hóa đơn vượt hạn mức ví trên thẻ (30 triệu)");
@@ -645,10 +651,11 @@ public class MayQuetService {
         }
         if (soTienChip(inv) != amount) return "HĐ #" + invoiceId + " số tiền không khớp – không gạch nợ";
         LocalDateTime now = LocalDateTime.now();
+        BigDecimal thuLanNay = conLai(inv);
         inv.setPaidAmount(inv.getTotalAmount());
         inv.setStatus(Enum.InvoiceStatus.PAID);
         inv.setUpdatedAt(now);
-        paymentRepository.save(Payment.builder().invoice(inv).transactionId("CARD-" + tx.getId()).amountPaid(inv.getTotalAmount())
+        paymentRepository.save(Payment.builder().invoice(inv).transactionId("CARD-" + tx.getId()).amountPaid(thuLanNay)
                 .paymentMethod("SMART_CARD_OFFLINE").paymentTime(thoiDiem(at)).createdAt(now)
                 .transferContent("Thẻ " + c.getCardUid() + " – máy quẹt " + terminalId + " (offline, PIN)").build());
         return null;
