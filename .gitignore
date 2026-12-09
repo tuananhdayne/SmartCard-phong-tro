@@ -2,3 +2,9 @@
 .vscode/
 .DS_Store
 Thumbs.db
+
+# Khóa bí mật – sinh bằng: java tools/GenSecrets.java (xem .env.example)
+.env
+mobile/dart_defines.json
+terminal/MayQuetThe/mayquet.json
+backend/keys/

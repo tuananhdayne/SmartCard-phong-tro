@@ -35,7 +35,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 @EnabledIfSystemProperty(named = "e2e", matches = "true")
 class CardSystemE2ETest {
     static final String API = System.getProperty("e2e.api", "http://localhost:8080"), BRIDGE = "http://127.0.0.1:8088";
-    static final String GW_SECRET = "c9a7f3e18b42d6059e1c4a7b2f8d3065a1e9c7b4d2f803619a5e3c7b1f4d8206";
+    static String GW_SECRET; // CARD_GATEWAY_SECRET trong .env
     static final ObjectMapper OM = new ObjectMapper();
     static final HttpClient HTTP = HttpClient.newHttpClient();
     static PublicKey handshakeKey;
@@ -203,6 +203,19 @@ class CardSystemE2ETest {
         }
     }
 
+    /** Biến môi trường, nếu không có thì đọc file .env ở thư mục gốc repo. */
+    static String env(String key) throws Exception {
+        String v = System.getenv(key);
+        if (v != null && !v.isBlank()) return v;
+        for (Path f : List.of(Path.of(".env"), Path.of("../.env"))) {
+            if (!Files.exists(f)) continue;
+            for (String line : Files.readAllLines(f)) {
+                if (line.startsWith(key + "=")) return line.substring(key.length() + 1).trim();
+            }
+        }
+        throw new IllegalStateException("Thiếu " + key + " – chạy: java tools/GenSecrets.java");
+    }
+
     static String prop(String props, String key) {
         return props.lines().filter(l -> l.startsWith(key + "=")).findFirst().orElseThrow().split("=", 2)[1].trim();
     }
@@ -242,9 +255,10 @@ DELETE FROM users             WHERE email LIKE '%@e2e.test';
 
     @BeforeAll
     static void setUpData() throws Exception {
+        GW_SECRET = env("CARD_GATEWAY_SECRET");
         String props = Files.readString(Path.of("src/main/resources/application.properties"));
         db = DriverManager.getConnection(prop(props, "spring.datasource.url"), prop(props, "spring.datasource.username"),
-                prop(props, "spring.datasource.password"));
+                env("DB_PASSWORD"));
         try (Statement st = db.createStatement()) {
             st.execute(CLEANUP);   // dọn lần chạy trước (nếu bị ngắt giữa chừng)
             st.execute(SEED);
@@ -323,12 +337,10 @@ DELETE FROM users             WHERE email LIKE '%@e2e.test';
     // ============================ KỊCH BẢN ============================
     @Test
     void toanBoChucNangVaBaoMatThe() throws Exception {
-        String props = Files.readString(Path.of("src/main/resources/application.properties"));
-        String priv = prop(props, "app.security.rsa-private-key");
-        TSEC = prop(props, "app.card.terminal-secrets").replaceFirst("^[^=]+=", "").split(",")[0].trim(); // khóa riêng của cây
-        for (String kv : prop(props, "app.card.terminal-secrets").split(",")) {
-            if (kv.trim().startsWith("KIOSK-APP-01=")) KSEC = kv.trim().substring("KIOSK-APP-01=".length());
-        }
+        // Khóa không còn trong application.properties: đọc từ ../.env (java tools/GenSecrets.java)
+        String priv = env("RSA_PRIVATE_KEY");
+        TSEC = env("TERMINAL_SECRET"); // khóa riêng của cây
+        KSEC = env("KIOSK_SECRET");
         RSAPrivateCrtKey pk = (RSAPrivateCrtKey) KeyFactory.getInstance("RSA").generatePrivate(new PKCS8EncodedKeySpec(Base64.getDecoder().decode(priv)));
         handshakeKey = KeyFactory.getInstance("RSA").generatePublic(new RSAPublicKeySpec(pk.getModulus(), pk.getPublicExponent()));
 
