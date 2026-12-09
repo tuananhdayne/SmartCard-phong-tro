@@ -56,6 +56,14 @@ class _LoginScreenState extends State<LoginScreen> {
 
       if (!mounted) return;
 
+      // App chỉ có giao diện Chủ trọ / Người thuê. Vai trò khác (ADMIN…) trước đây báo "thành công" rồi đứng yên.
+      if (role != "LANDLORD" && role != "TENANT") {
+        await Security.logout();
+        if (!mounted) return;
+        setState(() => _errorMessage = "Tài khoản quyền ${role ?? 'không xác định'} không dùng được ứng dụng này");
+        return;
+      }
+
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text("Đăng nhập thành công với quyền $role!"),
