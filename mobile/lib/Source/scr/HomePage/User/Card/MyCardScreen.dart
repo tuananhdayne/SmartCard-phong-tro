@@ -361,6 +361,7 @@ class _CardSettingsState extends State<_CardSettings> {
 
   Future<void> _save(String key, bool v, String okMsg, {String? confirmTitle, String? confirmMsg}) async {
     if (confirmTitle != null && !await CardDialogs.confirm(context, confirmTitle, confirmMsg ?? '')) return;
+    if (!mounted) return;
     setState(() => _saving = true);
     try {
       final s = await MyCardAPI.updateSettings({key: v});

@@ -41,6 +41,7 @@ class _DashboardPropertiScreenState extends State<DashboardPropertiScreen> {
   }
 
   void _loadData() {
+    if (!mounted) return; // gọi sau await (thêm/sửa/xóa phòng): màn có thể đã bị hủy
     setState(() {
       _futureProperties = PropertyAPI.getDashboardData().then((fresh) => _lastData = fresh);
     });
