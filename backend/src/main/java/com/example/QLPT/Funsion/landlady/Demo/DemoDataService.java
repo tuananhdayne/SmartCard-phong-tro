@@ -245,6 +245,13 @@ public class DemoDataService {
 
         Map<String, Object> out = new LinkedHashMap<>();
         // Thứ tự: bảng con trước, bảng cha sau
+        // Bảng thêm sau (đồ dùng chung, tủ đồ): SharedItemService.list() tự tạo đồ cho MỌI khu khi mở màn
+        // "Đồ dùng chung" => thiếu các dòng này thì xóa khu/thẻ demo lỗi khóa ngoại.
+        String demoProps = "SELECT id FROM properties WHERE landlord_id = ? AND name LIKE '[DEMO] %'";
+        jdbc.update("DELETE FROM item_loans WHERE card_id IN (" + cards + ")", id);
+        jdbc.update("DELETE FROM item_loans WHERE item_id IN (SELECT id FROM shared_items WHERE property_id IN (" + demoProps + "))", id);
+        jdbc.update("DELETE FROM shared_items WHERE property_id IN (" + demoProps + ")", id);
+        jdbc.update("DELETE FROM parcel_lockers WHERE property_id IN (" + demoProps + ")", id);
         out.put("accessLogs", jdbc.update("DELETE FROM card_access_logs WHERE card_id IN (" + cards + ")", id));
         out.put("transactions", jdbc.update("DELETE FROM card_transactions WHERE card_id IN (" + cards + ")", id));
         out.put("cards", jdbc.update("DELETE FROM smart_cards WHERE room_id IN (" + rooms + ")", id));
@@ -261,6 +268,7 @@ public class DemoDataService {
         jdbc.update("DELETE FROM incidents WHERE room_id IN (" + rooms + ")", id);
         out.put("rooms", jdbc.update("DELETE FROM rooms WHERE id IN (" + rooms + ")", id));
         out.put("properties", jdbc.update("DELETE FROM properties WHERE landlord_id = ? AND name LIKE '[DEMO] %'", id));
+        jdbc.update("DELETE FROM parcel_lockers WHERE tenant_id IN (" + users + ")");
         jdbc.update("DELETE FROM notifications WHERE user_id IN (" + users + ")");
         jdbc.update("DELETE FROM tenant_profiles WHERE user_id IN (" + users + ")");
         jdbc.update("DELETE FROM system_audit_logs WHERE user_id IN (" + users + ")");
