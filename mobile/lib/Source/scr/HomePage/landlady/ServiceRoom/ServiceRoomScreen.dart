@@ -1022,7 +1022,7 @@ class _ServiceRoomScreenState extends State<ServiceRoomScreen> {
         ]),
       );
     }
-    if (_errorMessage.isNotEmpty) return Center(child: Text("Lỗi: $_errorMessage", style: const TextStyle(color: Colors.red)));
+    if (_errorMessage.isNotEmpty) return Center(child: Padding(padding: const EdgeInsets.all(24), child: Column(mainAxisSize: MainAxisSize.min, children: [const Icon(Icons.cloud_off, size: 56, color: Colors.redAccent), const SizedBox(height: 12), Text("Lỗi: $_errorMessage", textAlign: TextAlign.center, style: const TextStyle(color: Colors.red)), const SizedBox(height: 12), ElevatedButton.icon(onPressed: _fetchPropertiesAndBillingInfo, icon: const Icon(Icons.refresh), label: const Text("Thử lại"))])));
     if (_displayProperties.isEmpty) return Center(child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [Icon(Icons.home_work, size: 80, color: Colors.grey.shade300), const SizedBox(height: 16), const Text("Không tìm thấy khu trọ / phòng nào", style: TextStyle(color: Colors.grey))]));
     if (!PerfFlags.listBuilder.value) return _buildPropertyListLegacy();
 

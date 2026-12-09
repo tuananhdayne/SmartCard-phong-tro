@@ -541,7 +541,7 @@ class _DashboardPropertiScreenState extends State<DashboardPropertiScreen> {
                   final waiting = snapshot.connectionState == ConnectionState.waiting;
                   final source = waiting ? _lastData : snapshot.data;
                   if (waiting && source == null) return const Center(child: CircularProgressIndicator(color: Colors.blueAccent));
-                  if (snapshot.hasError) return Center(child: Text("Lỗi: ${snapshot.error}", style: const TextStyle(color: Colors.red)));
+                  if (snapshot.hasError) return Center(child: Padding(padding: const EdgeInsets.all(24), child: Column(mainAxisSize: MainAxisSize.min, children: [const Icon(Icons.cloud_off, size: 56, color: Colors.redAccent), const SizedBox(height: 12), Text("Lỗi: ${snapshot.error}", textAlign: TextAlign.center, style: const TextStyle(color: Colors.red)), const SizedBox(height: 12), ElevatedButton.icon(onPressed: _loadData, icon: const Icon(Icons.refresh), label: const Text("Thử lại"))]))); // có nút Thử lại: trước đây kẹt ở màn lỗi tới khi đăng xuất
                   if (source == null || source.isEmpty) return const Center(child: Text("Bạn chưa có khu trọ nào. Hãy thêm mới!"));
 
                   List<LandlordPropertyDTO> displayProperties = _processDataCached(source);
