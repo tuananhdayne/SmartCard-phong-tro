@@ -98,7 +98,9 @@ class _DashboardPropertiScreenState extends State<DashboardPropertiScreen> {
   // =========================================================================
   // POPUP 1: THÊM NGƯỜI VÀO PHÒNG TRỐNG (ĐÃ FIX LỖI LOAD USER & NULL SAFETY)
   // =========================================================================
-  void _showAddTenantDialog(BuildContext context, LandlordRoomDTO room) async {
+  // Tham số context là của BottomSheet vừa pop – sau await nó đã unmount (loading quay mãi).
+  // Bỏ qua nó, dùng context của State (luôn còn sống khi mounted).
+  void _showAddTenantDialog(BuildContext _, LandlordRoomDTO room) async {
     // 1. Hiển thị vòng xoay Loading để UI không bị đơ khi gọi API
     showDialog(
       context: context,
@@ -225,6 +227,12 @@ class _DashboardPropertiScreenState extends State<DashboardPropertiScreen> {
                     _showSnackBar("Vui lòng chọn khách thuê!", Colors.orange);
                     return;
                   }
+                  final depositText = depositController.text.trim();
+                  final deposit = depositText.isEmpty ? 0.0 : double.tryParse(depositText);
+                  if (deposit == null || deposit < 0) {
+                    _showSnackBar("Tiền cọc phải là số không âm!", Colors.orange);
+                    return; // giữ dialog mở để sửa, không mất dữ liệu đã nhập
+                  }
 
                   Navigator.pop(context); // Đóng Dialog
 
@@ -236,7 +244,7 @@ class _DashboardPropertiScreenState extends State<DashboardPropertiScreen> {
                     AssignTenantRequest req = AssignTenantRequest(
                       roomId: room.id!,
                       tenantEmail: selectedTenantEmail!,
-                      deposit: double.parse(depositController.text.trim().isEmpty ? "0" : depositController.text.trim()),
+                      deposit: deposit,
                       startDate: formattedDate,
                       endDate: formattedEndDate,
                     );
@@ -260,7 +268,7 @@ class _DashboardPropertiScreenState extends State<DashboardPropertiScreen> {
   // =========================================================================
   // POPUP 2: SỬA HOẶC XÓA PHÒNG
   // =========================================================================
-  void _showEditRoomDialog(BuildContext context, LandlordRoomDTO room) {
+  void _showEditRoomDialog(BuildContext _, LandlordRoomDTO room) { // như trên: dùng context của State
     final numController = TextEditingController(text: room.roomNumber);
     final priceController = TextEditingController(text: room.basePrice.toStringAsFixed(0));
 
