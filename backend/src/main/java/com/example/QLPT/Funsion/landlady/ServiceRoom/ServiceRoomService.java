@@ -76,27 +76,33 @@ public class ServiceRoomService {
         serviceRepository.save(newService);
     }
 
+    /** Bộ dịch vụ mặc định (initDefaultServices) – chỉ những dịch vụ này được gắn tự động cho phòng mới. */
+    static final java.util.Set<String> DICH_VU_MAC_DINH = java.util.Set.of("Điện", "Nước", "Wifi", "Vệ sinh", "Để xe");
+
+    /**
+     * Gắn dịch vụ mặc định cho phòng MỘT LẦN (lần đầu mở). Trước đây mỗi lần GET summary đều gắn MỌI dịch vụ
+     * trong danh mục chung còn thiếu => chủ trọ hủy Wifi thì lần sau bị thêm lại; chủ trọ A thêm "Phí rác" vào
+     * danh mục thì phòng của chủ trọ B cũng tự bị gắn và bị tính tiền.
+     */
     @Transactional
     public void ensureDefaultServicesAssigned(Long roomId) {
         Room room = roomRepository.findById(roomId)
                 .orElseThrow(() -> new RuntimeException("Không tìm thấy phòng!"));
+        if (Boolean.TRUE.equals(room.getDichVuMacDinhDaGan())) return;
 
-        List<Service> allCatalogServices = serviceRepository.findAll();
-        List<RoomService> existingRoomServices = roomServiceRepository.findByRoomId(roomId);
-        List<Long> existingServiceIds = existingRoomServices.stream()
-                .map(rs -> rs.getService().getId())
-                .collect(Collectors.toList());
-
-        for (Service catalogService : allCatalogServices) {
-            if (!existingServiceIds.contains(catalogService.getId())) {
-                RoomService newRoomService = RoomService.builder()
+        // Phòng cũ đã có dịch vụ (đã từng được gắn) => giữ nguyên, chỉ đánh dấu
+        if (roomServiceRepository.findByRoomId(roomId).isEmpty()) {
+            for (Service catalogService : serviceRepository.findAll()) {
+                if (!DICH_VU_MAC_DINH.contains(catalogService.getName())) continue;
+                roomServiceRepository.save(RoomService.builder()
                         .room(room)
                         .service(catalogService)
                         .customPrice(null)
-                        .build();
-                roomServiceRepository.save(newRoomService);
+                        .build());
             }
         }
+        room.setDichVuMacDinhDaGan(true);
+        roomRepository.save(room);
     }
 
     @Transactional(readOnly = false)

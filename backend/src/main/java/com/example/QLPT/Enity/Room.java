@@ -43,4 +43,10 @@ public class Room {
     private LocalDateTime updatedAt;
 
     private LocalDateTime deletedAt;
+
+    /**
+     * Đã gắn bộ dịch vụ mặc định lần đầu chưa. Gắn MỘT lần: chủ trọ hủy dịch vụ thì không bị thêm lại,
+     * dịch vụ do chủ trọ khác tạo trong danh mục không tự gắn vào phòng này. null = phòng cũ.
+     */
+    private Boolean dichVuMacDinhDaGan;
 }
