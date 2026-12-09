@@ -47,6 +47,9 @@ public class CardOtpService {
     public enum State { PENDING, IN_USE, AUTHORIZED }
 
     /** 1 yêu cầu OTP. Mọi thay đổi trạng thái đều synchronized trên chính object này. */
+    /** Số lần ký lại tối đa khi chip đổi nonce (rút thẻ / nhập lại PIN) cho cùng 1 mã OTP. */
+    static final int MAX_RESIGNS = 2;
+
     public static final class OtpRequest {
         private final String id;
         private final Long cardId;
@@ -66,6 +69,7 @@ public class CardOtpService {
         private boolean receiptPhase;
         private String payloadHex;
         private String nonceHex;     // nonce chip của payload đã ký (máy đầu cuối)
+        private int resigns;         // số lần ký lại cho nonce mới
 
         OtpRequest(String id, Long cardId, Long tenantId, String cardUid, String roomNumber,
                    Enum.CardTransactionType type, int amount, String code, String source, long createdAt,
@@ -185,6 +189,11 @@ public class CardOtpService {
             if (r.state == State.IN_USE) throw new IllegalArgumentException("Yêu cầu đang được xử lý, vui lòng đợi");
             checkCode(r, otp);
             boolean newNonce = r.state == State.AUTHORIZED && !java.util.Objects.equals(r.nonceHex, nonceHex);
+            if (newNonce && r.resigns >= MAX_RESIGNS) {
+                // Mỗi nonce mới = 1 lệnh ghi chip hợp lệ. Không giới hạn => 1 OTP nạp được N lần (biên lai chỉ ghi 1 lần).
+                throw new IllegalArgumentException("Đã ký lại quá số lần cho phép – hãy tạo yêu cầu mã OTP mới");
+            }
+            if (newNonce) r.resigns++;
             if (r.state == State.PENDING || newNonce) {
                 // Chip đổi nonce (VD rút thẻ, nhập lại PIN) => ký lại cho nonce mới; nonce cũ đã vô hiệu trên chip
                 r.payloadHex = payloadFactory.apply(r.type, r.amount);
