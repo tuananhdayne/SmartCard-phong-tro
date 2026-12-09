@@ -110,7 +110,7 @@ class _AddRentalRoomScreenState extends State<AddRentalRoomScreen> {
 
     try {
       String fullAddress =
-          "${_streetController.text.trim()},$_selectedWardName, $_selectedDistrictName,$_selectedProvinceName";
+          "${_streetController.text.trim()}, $_selectedWardName, $_selectedDistrictName, $_selectedProvinceName";
 
       var request = CreatePropertyRequest(
         name: _nameController.text.trim(),
