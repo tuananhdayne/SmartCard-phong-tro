@@ -41,6 +41,18 @@ public class GenSecrets {
         if (Files.exists(envFile) && !force) {
             env = readEnv(envFile);
             System.out.println("Đã có .env – giữ nguyên khóa, chỉ cập nhật file dẫn xuất.");
+            // .env cũ thiếu biến mới (vd. LANDLORD_*) => bổ sung, không đụng khóa đang có
+            StringBuilder them = new StringBuilder();
+            for (Map.Entry<String, String> kv : landlord().entrySet()) {
+                if (!env.containsKey(kv.getKey())) {
+                    env.put(kv.getKey(), kv.getValue());
+                    them.append(kv.getKey()).append('=').append(kv.getValue()).append('\n');
+                }
+            }
+            if (them.length() > 0) {
+                Files.writeString(envFile, them.toString(), StandardCharsets.UTF_8, java.nio.file.StandardOpenOption.APPEND);
+                System.out.println("Bổ sung vào .env: " + them.toString().replaceAll("=[^\n]*", "").replace('\n', ' '));
+            }
         } else {
             env = generate();
             Files.writeString(envFile, render(env), StandardCharsets.UTF_8);
@@ -68,6 +80,7 @@ public class GenSecrets {
                 StandardCharsets.UTF_8);
 
         System.out.println("Đã ghi mobile/dart_defines.json và terminal/MayQuetThe/mayquet.json");
+        System.out.println("Tài khoản chủ trọ: " + env.get("LANDLORD_EMAIL") + " / " + env.get("LANDLORD_PASSWORD"));
     }
 
     private static Map<String, String> generate() throws Exception {
@@ -89,6 +102,15 @@ public class GenSecrets {
         e.put("KIOSK_ID", "KIOSK-APP-01");
         e.put("KIOSK_SECRET", hex(32));                 // app kiosk -> server
         e.put("PAYMENT_SEPAY_WEBHOOK_API_KEY", "");     // điền nếu dùng SePay thật
+        e.putAll(landlord());
+        return e;
+    }
+
+    /** Tài khoản chủ trọ đầu tiên – backend tạo khi DB chưa có chủ trọ (đăng ký qua app chỉ ra người thuê). */
+    private static Map<String, String> landlord() {
+        Map<String, String> e = new LinkedHashMap<>();
+        e.put("LANDLORD_EMAIL", "chutro@qlpt.local");
+        e.put("LANDLORD_PASSWORD", "Ct@" + hex(6));
         return e;
     }
 
