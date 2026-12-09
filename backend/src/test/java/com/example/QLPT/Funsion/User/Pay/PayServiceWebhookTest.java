@@ -109,4 +109,16 @@ class PayServiceWebhookTest {
         verify(invoices).save(invoice);
         assertEquals(Enum.InvoiceStatus.PAID, invoice.getStatus());
     }
+
+    @Test
+    void retriedWebhookIsNotCountedTwice() {
+        PayDTO.SePayWebhookRequest r = req("in", ACCOUNT, "1000000");
+        r.setId(777L);
+        pay.processSePayWebhook(r);
+        assertEquals(Enum.InvoiceStatus.PARTIALLY_PAID, invoice.getStatus());
+        when(payments.existsByTransactionId("SEPAY-777")).thenReturn(true); // đã ghi
+        pay.processSePayWebhook(r);                                         // SePay gửi lại
+        assertEquals(0, new BigDecimal("1000000").compareTo(invoice.getPaidAmount()));
+        verify(payments, times(1)).save(any());
+    }
 }

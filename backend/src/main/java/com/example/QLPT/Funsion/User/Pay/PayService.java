@@ -135,6 +135,13 @@ public class PayService {
                 System.out.println("   + Tiền cần thanh toán (DB): " + invoice.getTotalAmount());
                 System.out.println("   + Tiền khách chuyển (SePay): " + request.getAmountIn());
 
+                // SePay gửi lại cùng giao dịch (retry) => không cộng tiền 2 lần
+                String maGiaoDich = request.getId() != null ? "SEPAY-" + request.getId()
+                        : request.getReferenceCode() != null ? "SEPAY-REF-" + request.getReferenceCode() : null;
+                if (maGiaoDich != null && paymentRepository.existsByTransactionId(maGiaoDich)) {
+                    log.info("Bỏ qua webhook SePay trùng: {}", maGiaoDich);
+                    return;
+                }
                 // Mọi khoản tiền vào đều được ghi lại (không mất dấu) và cộng dồn vào số đã trả
                 boolean daTraTruoc = invoice.getStatus() == Enum.InvoiceStatus.PAID;
                 BigDecimal daTra = (invoice.getPaidAmount() == null ? BigDecimal.ZERO : invoice.getPaidAmount()).add(request.getAmountIn());
@@ -142,7 +149,7 @@ public class PayService {
                 java.time.LocalDateTime now = java.time.LocalDateTime.now();
                 invoice.setUpdatedAt(now);
                 paymentRepository.save(com.example.QLPT.Enity.Payment.builder().invoice(invoice)
-                        .transactionId("SEPAY-" + (request.getReferenceCode() != null ? request.getReferenceCode() : now))
+                        .transactionId(maGiaoDich != null ? maGiaoDich : "SEPAY-" + now)
                         .amountPaid(request.getAmountIn()).paymentMethod("BANK_TRANSFER").paymentTime(now).createdAt(now)
                         .transferContent(rawContent.length() > 255 ? rawContent.substring(0, 255) : rawContent).build());
                 int compareResult = daTra.compareTo(invoice.getTotalAmount());
