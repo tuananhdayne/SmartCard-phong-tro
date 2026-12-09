@@ -510,7 +510,7 @@ public class ServiceRoomService {
                             .electricUsage(eUsage)
                             .waterUsage(wUsage)
                             .build();
-                }).sorted((i1, i2) -> i2.getBillingCycle().compareTo(i1.getBillingCycle()))
+                }).sorted((i1, i2) -> Integer.compare(com.example.QLPT.Config.KyHoaDon.khoa(i2.getBillingCycle()), com.example.QLPT.Config.KyHoaDon.khoa(i1.getBillingCycle()))) /* theo năm-tháng */
                 .collect(Collectors.toList());
     }
 
