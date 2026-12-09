@@ -39,4 +39,22 @@ class ApiExceptionHandlerTest {
         r.setBasePrice(new BigDecimal("-5"));
         assertTrue(body(r).startsWith("basePrice: "), body(r));
     }
+
+    @Test
+    void plainRuntimeExceptionBecomes400WithMessage() {
+        var res = new ApiExceptionHandler().business(new RuntimeException("Không tìm thấy phòng!"));
+        org.junit.jupiter.api.Assertions.assertEquals(400, res.getStatusCode().value());
+        org.junit.jupiter.api.Assertions.assertEquals("Không tìm thấy phòng!", res.getBody());
+    }
+
+    @Test
+    void subclassesAreRethrownForSpringToHandle() {
+        var h = new ApiExceptionHandler();
+        var denied = new org.springframework.security.access.AccessDeniedException("x");
+        org.junit.jupiter.api.Assertions.assertSame(denied,
+                org.junit.jupiter.api.Assertions.assertThrows(RuntimeException.class, () -> h.business(denied)));
+        var npe = new NullPointerException();
+        org.junit.jupiter.api.Assertions.assertSame(npe,
+                org.junit.jupiter.api.Assertions.assertThrows(RuntimeException.class, () -> h.business(npe)));
+    }
 }

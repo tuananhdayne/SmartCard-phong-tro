@@ -37,4 +37,15 @@ public class ApiExceptionHandler {
     public ResponseEntity<String> invalidArgument(IllegalArgumentException error) {
         return ResponseEntity.badRequest().body(error.getMessage());
     }
+
+    /**
+     * Service ném `new RuntimeException("thông báo tiếng Việt")` cho lỗi nghiệp vụ (không tìm thấy phòng, không có quyền…).
+     * Endpoint không tự catch => trước đây ra 500 + trang lỗi chung. Chỉ bắt ĐÚNG lớp RuntimeException:
+     * lớp con (AccessDeniedException, NPE, ResponseStatusException…) ném lại để Spring xử lý như cũ (403, 500…).
+     */
+    @ExceptionHandler(RuntimeException.class)
+    public ResponseEntity<String> business(RuntimeException error) {
+        if (error.getClass() != RuntimeException.class) throw error;
+        return ResponseEntity.badRequest().body(ApiErrors.message(error));
+    }
 }
