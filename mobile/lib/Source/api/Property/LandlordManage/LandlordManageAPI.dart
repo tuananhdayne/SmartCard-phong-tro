@@ -56,7 +56,7 @@ class LandlordManageAPI {
 
   // 4. Sửa thông tin Phòng
   static Future<String> updateRoom(int roomId, UpdateRoomRequest request) async {
-    final url = Uri.parse('${ApiTotal.baseUrl}/api/landlord/manage/rooms/$roomId');
+    final url = Uri.parse('${ApiTotal.baseUrl}/api/landlord/properties/rooms/$roomId'); // DELETE chỉ có ở LandlordPropertyController
     try {
       final response = await http.put(url, headers: await _getHeaders(), body: jsonEncode(request.toJson()));
       return _handleResponse(response);
@@ -67,7 +67,7 @@ class LandlordManageAPI {
 
   // 5. Xóa Phòng
   static Future<String> deleteRoom(int roomId) async {
-    final url = Uri.parse('${ApiTotal.baseUrl}/api/landlord/manage/rooms/$roomId');
+    final url = Uri.parse('${ApiTotal.baseUrl}/api/landlord/properties/rooms/$roomId'); // DELETE chỉ có ở LandlordPropertyController
     try {
       final response = await http.delete(url, headers: await _getHeaders());
       return _handleResponse(response);
