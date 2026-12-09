@@ -79,6 +79,17 @@ class _UseInforScreenState extends State<UseInforScreen> {
                 Text("Lỗi tải thông tin:\n${snapshot.error}", textAlign: TextAlign.center, style: const TextStyle(color: Colors.red)),
                 const SizedBox(height: 12),
                 ElevatedButton(onPressed: _refreshProfile, child: const Text("Thử lại")),
+                // Token hết hạn / server lỗi: vẫn phải đăng xuất được (nút chính chỉ có khi tải hồ sơ thành công)
+                TextButton.icon(
+                  onPressed: () async {
+                    await Security.logout();
+                    if (context.mounted) {
+                      Navigator.pushReplacement(context, MaterialPageRoute(builder: (context) => const LoginScreen()));
+                    }
+                  },
+                  icon: const Icon(Icons.logout, color: Colors.red),
+                  label: const Text("Đăng xuất", style: TextStyle(color: Colors.red)),
+                ),
               ],
             ),
           );
