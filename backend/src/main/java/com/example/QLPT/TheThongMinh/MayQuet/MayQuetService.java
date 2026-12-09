@@ -567,6 +567,12 @@ public class MayQuetService {
             String at = str(it.get("at"));
             SmartCard c = cardRepository.findByCardUid(str(it.get("cardUid")).toUpperCase()).orElse(null);
             if (c == null) continue;
+            // Cả lô là 1 transaction: 1 bản ghi ném lỗi => rollback MỌI bản ghi (kể cả giao dịch đã trừ tiền trên chip).
+            // Thẻ đã thu hồi (không còn người giữ) => NPE ở tenantId: bỏ qua + cảnh báo.
+            if (c.getTenant() == null) {
+                canhBao.add("Bỏ qua bản ghi offline " + type + " của thẻ " + c.getCardUid() + ": thẻ không còn gán người thuê");
+                continue;
+            }
             switch (type) {
                 case "GATE" -> {
                     logOffline(c, Enum.CardAccessAction.GATE_OPEN, terminalId, "PIN chip + mã cửa", at);
@@ -641,7 +647,7 @@ public class MayQuetService {
                 .performedBy("Máy quẹt " + terminalId + " (offline)").build());
         if (!hopLe) return "Biên lai HĐ #" + invoiceId + " của thẻ " + c.getCardUid() + " có chữ ký chip SAI – không gạch nợ";
         c.setLastKnownBalance(balance);
-        if (inv == null || !CHUA_TRA.contains(inv.getStatus())) {
+        if (inv == null || inv.getStatus() == null || !CHUA_TRA.contains(inv.getStatus())) { // Set.of ném NPE với null
             return "HĐ #" + invoiceId + " đã được trả trước đó – thẻ " + c.getCardUid() + " bị trừ " + amount * 1000L + "đ, cần hoàn tiền";
         }
         // invoiceId do máy quẹt gửi và KHÔNG nằm trong chữ ký chip => phải là hóa đơn của chính người giữ thẻ,
@@ -649,7 +655,13 @@ public class MayQuetService {
         if (!hoaDonCuaChuThe(inv, c)) {
             return "HĐ #" + invoiceId + " không thuộc người giữ thẻ " + c.getCardUid() + " – không gạch nợ, thẻ bị trừ " + amount * 1000L + "đ, cần hoàn tiền";
         }
-        if (soTienChip(inv) != amount) return "HĐ #" + invoiceId + " số tiền không khớp – không gạch nợ";
+        int canThu;
+        try {
+            canThu = soTienChip(inv);
+        } catch (IllegalArgumentException e) { // hóa đơn 0đ / vượt hạn mức ví: không làm hỏng cả lô
+            return "HĐ #" + invoiceId + ": " + e.getMessage() + " – không gạch nợ, thẻ bị trừ " + amount * 1000L + "đ, cần đối soát";
+        }
+        if (canThu != amount) return "HĐ #" + invoiceId + " số tiền không khớp – không gạch nợ";
         LocalDateTime now = LocalDateTime.now();
         BigDecimal thuLanNay = conLai(inv);
         inv.setPaidAmount(inv.getTotalAmount());
