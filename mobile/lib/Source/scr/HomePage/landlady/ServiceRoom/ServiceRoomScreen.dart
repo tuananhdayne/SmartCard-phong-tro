@@ -49,6 +49,7 @@ class _ServiceRoomScreenState extends State<ServiceRoomScreen> {
   void dispose() {
     _searchController.dispose();
     _progress.dispose();
+    if (_toast != null && _toast!.mounted) _toast!.remove();
     super.dispose();
   }
 
@@ -218,9 +219,58 @@ class _ServiceRoomScreenState extends State<ServiceRoomScreen> {
     });
   }
 
+  // Thông báo nổi trên ROOT overlay: các luồng ở màn này chạy trong bottom sheet cao 80–95% màn hình,
+  // SnackBar của Scaffold nằm DƯỚI sheet nên người dùng không thấy lỗi ("kỳ đã chốt", "chỉ số mới < cũ"…).
+  OverlayEntry? _toast;
   void _showSnackBar(String message, Color color) {
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message), backgroundColor: color, behavior: SnackBarBehavior.floating));
+    _toast?.remove();
+    final entry = OverlayEntry(
+      builder: (ctx) => Positioned(
+        left: 16,
+        right: 16,
+        bottom: 24 + MediaQuery.of(ctx).viewInsets.bottom + MediaQuery.of(ctx).padding.bottom,
+        child: Material(
+          color: Colors.transparent,
+          child: GestureDetector(
+            onTap: () {
+              if (_toast != null && _toast!.mounted) _toast!.remove();
+              _toast = null;
+            },
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+              decoration: BoxDecoration(
+                color: color,
+                borderRadius: BorderRadius.circular(10),
+                boxShadow: const [BoxShadow(color: Colors.black26, blurRadius: 8, offset: Offset(0, 3))],
+              ),
+              child: Text(message, style: const TextStyle(color: Colors.white, fontSize: 15)),
+            ),
+          ),
+        ),
+      ),
+    );
+    _toast = entry;
+    Overlay.of(context, rootOverlay: true).insert(entry);
+    Future.delayed(const Duration(seconds: 4), () {
+      if (entry.mounted) entry.remove();
+      if (identical(_toast, entry)) _toast = null;
+    });
+  }
+
+  /// Vòng chờ chặn thao tác trong lúc gọi API dài (upload ảnh + tạo hóa đơn) – chống bấm gửi 2 lần.
+  Future<T> _withLoading<T>(Future<T> Function() job) async {
+    showDialog(
+      context: context,
+      useRootNavigator: true,
+      barrierDismissible: false,
+      builder: (_) => const PopScope(canPop: false, child: Center(child: CircularProgressIndicator())),
+    );
+    try {
+      return await job();
+    } finally {
+      if (mounted) Navigator.of(context, rootNavigator: true).pop();
+    }
   }
 
   // ================= DIALOG LỊCH SỬ HÓA ĐƠN =================
@@ -857,7 +907,8 @@ class _ServiceRoomScreenState extends State<ServiceRoomScreen> {
                         isMeterReset: isReset,
                       );
 
-                      UtilityReadingResponse res = await ServiceRoomAPI.recordUtility(roomId, req, selectedImage!);
+                      UtilityReadingResponse res =
+                          await _withLoading(() => ServiceRoomAPI.recordUtility(roomId, req, selectedImage!));
 
                       _showSnackBar("Đã lưu Hóa Đơn! Tổng cộng: ${formatCurrency.format(res.grandTotal)}", Colors.green);
                       refreshBottomSheet();
