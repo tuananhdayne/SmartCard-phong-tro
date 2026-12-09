@@ -638,6 +638,11 @@ public class MayQuetService {
         if (inv == null || !CHUA_TRA.contains(inv.getStatus())) {
             return "HĐ #" + invoiceId + " đã được trả trước đó – thẻ " + c.getCardUid() + " bị trừ " + amount * 1000L + "đ, cần hoàn tiền";
         }
+        // invoiceId do máy quẹt gửi và KHÔNG nằm trong chữ ký chip => phải là hóa đơn của chính người giữ thẻ,
+        // nếu không biên lai thẻ A gạch được nợ phòng khác.
+        if (!hoaDonCuaChuThe(inv, c)) {
+            return "HĐ #" + invoiceId + " không thuộc người giữ thẻ " + c.getCardUid() + " – không gạch nợ, thẻ bị trừ " + amount * 1000L + "đ, cần hoàn tiền";
+        }
         if (soTienChip(inv) != amount) return "HĐ #" + invoiceId + " số tiền không khớp – không gạch nợ";
         LocalDateTime now = LocalDateTime.now();
         inv.setPaidAmount(inv.getTotalAmount());
@@ -647,6 +652,11 @@ public class MayQuetService {
                 .paymentMethod("SMART_CARD_OFFLINE").paymentTime(thoiDiem(at)).createdAt(now)
                 .transferContent("Thẻ " + c.getCardUid() + " – máy quẹt " + terminalId + " (offline, PIN)").build());
         return null;
+    }
+
+    static boolean hoaDonCuaChuThe(Invoice inv, SmartCard c) {
+        return inv.getContract() != null && inv.getContract().getTenant() != null && c.getTenant() != null
+                && java.util.Objects.equals(inv.getContract().getTenant().getId(), c.getTenant().getId());
     }
 
     private void logOffline(SmartCard c, Enum.CardAccessAction action, String terminalId, String note, String at) {
