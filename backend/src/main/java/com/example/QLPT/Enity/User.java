@@ -48,6 +48,8 @@ public class User implements com.example.QLPT.security_ATBM.ChuKySo.CoChuKy {
     /** Các trường được ký số. */
     @Override
     public String noiDungKy() {
-        return com.example.QLPT.security_ATBM.ChuKySo.KyDuLieu.noi(email, password, fullName, phoneNumber, identityNumber, role, status, deletedAt);
+        return com.example.QLPT.security_ATBM.ChuKySo.KyDuLieu.noi(
+                // ký trên email ĐÃ chuẩn hóa: cột email lưu chữ thường (AES_256_Email), ký nguyên văn => đọc lại sai chữ ký
+                com.example.QLPT.security_ATBM.AES_256_Data.AES_256_Email.chuanHoa(email), password, fullName, phoneNumber, identityNumber, role, status, deletedAt);
     }
 }
