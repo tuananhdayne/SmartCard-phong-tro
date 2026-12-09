@@ -36,4 +36,14 @@ class OfflinePayOwnershipTest {
         assertFalse(MayQuetService.hoaDonCuaChuThe(new Invoice(), cardOf(a)));   // hóa đơn không có hợp đồng
         assertFalse(MayQuetService.hoaDonCuaChuThe(invoiceOf(a), new SmartCard())); // thẻ chưa gán
     }
+
+    @Test
+    void oldCardOfFormerTenantDoesNotSeeNewTenantsContract() {
+        User oldT = tenant(1), newT = tenant(2);
+        Contract current = new Contract();
+        current.setTenant(newT);
+        assertFalse(MayQuetService.laNguoiThue(current, cardOf(oldT)));
+        assertTrue(MayQuetService.laNguoiThue(current, cardOf(newT)));
+        assertFalse(MayQuetService.laNguoiThue(null, cardOf(newT)));
+    }
 }

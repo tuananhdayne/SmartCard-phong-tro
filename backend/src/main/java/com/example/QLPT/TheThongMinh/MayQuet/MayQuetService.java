@@ -295,9 +295,17 @@ public class MayQuetService {
                 .orElseThrow(() -> new IllegalArgumentException("Hóa đơn không còn chờ thanh toán (đã trả hoặc không thuộc phòng của thẻ)"));
     }
 
+    /** Hợp đồng ACTIVE của phòng – chỉ khi người giữ thẻ CHÍNH LÀ người thuê của hợp đồng đó. */
     private Contract hopDong(SmartCard c) {
         if (c.getRoom() == null) return null;
-        return contractRepository.findByRoomIdAndStatus(c.getRoom().getId(), Enum.ContractStatus.ACTIVE).orElse(null);
+        Contract hd = contractRepository.findByRoomIdAndStatus(c.getRoom().getId(), Enum.ContractStatus.ACTIVE).orElse(null);
+        // Thẻ của người đã trả phòng (chưa thu hồi) không được thấy / ghi xuống chip / trả hóa đơn của người thuê mới
+        return laNguoiThue(hd, c) ? hd : null;
+    }
+
+    static boolean laNguoiThue(Contract hd, SmartCard c) {
+        return hd != null && hd.getTenant() != null && c.getTenant() != null
+                && java.util.Objects.equals(hd.getTenant().getId(), c.getTenant().getId());
     }
 
     private static BigDecimal conLai(Invoice i) {
