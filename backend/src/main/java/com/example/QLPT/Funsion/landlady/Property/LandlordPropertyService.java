@@ -101,6 +101,11 @@ public class LandlordPropertyService {
     @Transactional
     public LandlordRoomDTO updateRoom(Long roomId, RoomRequestDTO request) {
         Room room = soHuu.phongCuaToi(roomId);
+        // Như LandlordManageService.updateRoom: không cho 2 phòng trùng số trong cùng khu (thẻ/hóa đơn/kiosk mơ hồ)
+        if (request.getRoomNumber() != null && !request.getRoomNumber().equals(room.getRoomNumber())
+                && roomRepository.existsByPropertyIdAndRoomNumber(room.getProperty().getId(), request.getRoomNumber())) {
+            throw new IllegalArgumentException("Phòng [" + request.getRoomNumber() + "] đã tồn tại trong khu trọ này!");
+        }
 
         room.setRoomNumber(request.getRoomNumber());
         room.setBasePrice(request.getBasePrice());

@@ -61,4 +61,19 @@ class AssignTenantActiveContractTest {
         verify(contracts).save(any(Contract.class));
         assertEquals(Enum.RoomStatus.RENTED, room.getStatus());
     }
+
+    @Test
+    void renamingRoomToExistingNumberIsRejected() {
+        com.example.QLPT.Enity.Property p = new com.example.QLPT.Enity.Property();
+        p.setId(3L);
+        room.setProperty(p);
+        room.setRoomNumber("101");
+        when(rooms.existsByPropertyIdAndRoomNumber(3L, "102")).thenReturn(true);
+        RoomRequestDTO r = new RoomRequestDTO();
+        r.setRoomNumber("102");
+        r.setBasePrice(java.math.BigDecimal.ONE);
+        assertThrows(IllegalArgumentException.class, () -> service.updateRoom(5L, r));
+        verify(rooms, never()).save(any());
+        assertEquals("101", room.getRoomNumber());
+    }
 }
