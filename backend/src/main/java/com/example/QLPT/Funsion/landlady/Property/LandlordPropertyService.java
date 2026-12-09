@@ -143,6 +143,11 @@ public class LandlordPropertyService {
         if (tenant.getRole() != Enum.Role.TENANT) {
             throw new IllegalArgumentException("Tài khoản phải là khách thuê!");
         }
+        // Một khách chỉ được có 1 hợp đồng ACTIVE: hợp đồng thứ 2 làm UserService (findFirst) hiện sai phòng/hóa đơn
+        // và khiến chủ trọ cũ vẫn coi khách là "của tôi".
+        if (!contractRepository.findByTenantIdAndStatus(tenant.getId(), Enum.ContractStatus.ACTIVE).isEmpty()) {
+            throw new IllegalArgumentException("Khách này đang có hợp đồng thuê ở phòng khác – cần trả phòng cũ trước!");
+        }
         room.setStatus(Enum.RoomStatus.RENTED);
         roomRepository.save(room);
 
