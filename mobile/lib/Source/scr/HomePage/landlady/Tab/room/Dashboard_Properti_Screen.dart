@@ -324,11 +324,18 @@ class _DashboardPropertiScreenState extends State<DashboardPropertiScreen> {
             ElevatedButton(
               style: ElevatedButton.styleFrom(backgroundColor: Colors.blueAccent),
               onPressed: () async {
+                // Kiểm tra TRƯỚC khi đóng dialog: nhập sai thì giữ dialog để sửa (trước đây mất dữ liệu đã nhập)
+                final number = numController.text.trim();
+                final price = double.tryParse(priceController.text.trim());
+                if (number.isEmpty || price == null || price < 0) {
+                  _showSnackBar("Số phòng không được trống, giá phải là số không âm!", Colors.orange);
+                  return;
+                }
                 Navigator.pop(context);
                 try {
                   UpdateRoomRequest req = UpdateRoomRequest(
-                    roomNumber: numController.text.trim(),
-                    basePrice: double.parse(priceController.text.trim()),
+                    roomNumber: number,
+                    basePrice: price,
                   );
                   String msg = await LandlordManageAPI.updateRoom(room.id!, req);
                   _showSnackBar(msg, Colors.green);
