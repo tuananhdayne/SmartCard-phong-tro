@@ -132,6 +132,9 @@ test {
     def khoTest = file("$buildDir/tmp/the_ao_test")
     systemProperty 'bridge.card.dir', khoTest.absolutePath
     doFirst { delete khoTest }
+    // Khóa riêng cho test (không phụ thuộc .env của máy)
+    systemProperty 'card.gateway.secret', 'test-gateway-secret-0123456789abcdef'
+    systemProperty 'card.kiosk.secret', 'test-terminal-secret-0123456789abcdef'
     // useTestNG()
     useJUnitPlatform {
         excludeTags 'manual'

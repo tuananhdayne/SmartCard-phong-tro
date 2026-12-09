@@ -30,13 +30,12 @@ public class CardService {
     public static final byte CLA = 0x00;
     private static final int IMG_CHUNK_SIZE = 192;
 
-    // PHẢI KHỚP 100% với app.card.gateway-secret trong application.properties của Spring Boot
-    public static final String GATEWAY_SECRET = System.getProperty(
-            "card.gateway.secret", "c9a7f3e18b42d6059e1c4a7b2f8d3065a1e9c7b4d2f803619a5e3c7b1f4d8206");
+    // Khóa không nằm trong code: -Dcard.gateway.secret > biến môi trường > file .env ở thư mục gốc repo
+    // (sinh bằng: java tools/GenSecrets.java). PHẢI KHỚP CARD_GATEWAY_SECRET mà Spring Boot dùng.
+    public static final String GATEWAY_SECRET = Secrets.get("card.gateway.secret", "CARD_GATEWAY_SECRET");
     /** Khóa RIÊNG của cây quẹt khi gọi thẳng đầu đọc – KHÁC khóa server, chỉ dùng được lệnh chip TỰ KIỂM (PIN, cờ ủy quyền offline). */
     public static final String KIOSK_ID = System.getProperty("card.kiosk.id", "MAY-QUET-01");
-    public static final String KIOSK_SECRET = System.getProperty(
-            "card.kiosk.secret", "00265758425de3d008f26847091869c48f1a2b0dea4d176c58785ac8cfcd479b");
+    public static final String KIOSK_SECRET = Secrets.get("card.kiosk.secret", "CARD_BRIDGE_TERMINAL_SECRET");
     public static final String SPRING_BOOT_URL = System.getProperty(
             "springboot.url", "http://localhost:8080");
 
