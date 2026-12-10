@@ -125,8 +125,11 @@ class SyncedApi {
         if (key == null) return null;
         final job = (row.body, key);
         // Giải mã + parse ở isolate với bản lớn; bản nhỏ làm luôn (tạo isolate tốn hơn)
+        // Future.sync: _decryptDecode ném lỗi ĐỒNG BỘ khi sai khóa (cache của phiên đăng nhập trước, token khác).
+        // Future.value(_decryptDecode(job)) ném trước khi có Future -> catchError bên dưới không bắt được ->
+        // màn hình báo "Không thể kết nối máy chủ: FormatException: sai khóa" sau khi đăng nhập lại.
         return (row.body.length < JsonIsolate.isolateThresholdBytes
-                ? Future.value(_decryptDecode(job))
+                ? Future.sync(() => _decryptDecode(job))
                 : compute(_decryptDecode, job, debugLabel: 'decrypt $path'))
             .catchError((Object _) => null); // sai khóa / hỏng -> coi như chưa có cache
       });
