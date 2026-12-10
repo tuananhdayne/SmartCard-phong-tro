@@ -2,6 +2,44 @@
 
 Hệ thống quản lý phòng trọ dùng **thẻ thông minh Java Card** (demo theo hướng thương mại): thẻ cư dân dùng để ra vào cổng, mở tủ bưu kiện, mượn/trả đồ dùng chung và làm ví thanh toán.
 
+## Ảnh sản phẩm
+
+Chụp trên điện thoại Android, dùng dữ liệu demo sinh từ màn "Hiệu năng & dữ liệu demo" (tên người, số điện thoại đều là dữ liệu giả).
+
+**Chủ trọ**
+
+<table>
+  <tr>
+    <td align="center" width="25%"><img src="docs/images/chu-tro-nha-tro.png" width="200" alt="Nhà trọ: sơ đồ phòng theo khu"><br><sub>Nhà trọ: sơ đồ phòng theo khu</sub></td>
+    <td align="center" width="25%"><img src="docs/images/chu-tro-dich-vu-phong.png" width="200" alt="Dịch vụ phòng, chốt số & lập hóa đơn"><br><sub>Dịch vụ phòng, chốt số & lập hóa đơn</sub></td>
+    <td align="center" width="25%"><img src="docs/images/chu-tro-khach-thue.png" width="200" alt="Khách thuê và trạng thái đóng tiền"><br><sub>Khách thuê và trạng thái đóng tiền</sub></td>
+    <td align="center" width="25%"><img src="docs/images/chu-tro-the.png" width="200" alt="Quản lý thẻ cư dân"><br><sub>Quản lý thẻ cư dân</sub></td>
+  </tr>
+</table>
+
+**Người thuê, trạm quẹt thẻ**
+
+<table>
+  <tr>
+    <td align="center" width="25%"><img src="docs/images/nguoi-thue-phong.png" width="200" alt="Phòng của tôi"><br><sub>Phòng của tôi</sub></td>
+    <td align="center" width="25%"><img src="docs/images/nguoi-thue-hoa-don.png" width="200" alt="Hóa đơn chi tiết, thanh toán VietQR"><br><sub>Hóa đơn chi tiết, thanh toán VietQR</sub></td>
+    <td align="center" width="25%"><img src="docs/images/nguoi-thue-the.png" width="200" alt="Thẻ của tôi: OTP, chế độ mất mạng"><br><sub>Thẻ của tôi: OTP, chế độ mất mạng</sub></td>
+    <td align="center" width="25%"><img src="docs/images/kiosk-cho-the.png" width="200" alt="Trạm quẹt thẻ (kiosk)"><br><sub>Trạm quẹt thẻ (kiosk)</sub></td>
+  </tr>
+</table>
+
+<details>
+<summary>Thêm: đăng nhập, công cụ dữ liệu demo / đo hiệu năng</summary>
+
+<table>
+  <tr>
+    <td align="center" width="25%"><img src="docs/images/dang-nhap.png" width="200" alt="Đăng nhập"><br><sub>Đăng nhập</sub></td>
+    <td align="center" width="25%"><img src="docs/images/chu-tro-demo.png" width="200" alt="Sinh dữ liệu demo, bật/tắt tối ưu"><br><sub>Sinh dữ liệu demo, bật/tắt tối ưu</sub></td>
+  </tr>
+</table>
+
+</details>
+
 ## Cấu trúc
 
 | Thư mục | Thành phần | Công nghệ |

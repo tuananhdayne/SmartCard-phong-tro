@@ -171,7 +171,7 @@ class _DashboardPropertiScreenState extends State<DashboardPropertiScreen> {
       builder: (context) {
         return StatefulBuilder(builder: (context, setStateBuilder) {
           return AlertDialog(
-            title: Text("Thêm khách vào P.${room.roomNumber}", style: const TextStyle(color: Colors.blueAccent)),
+            title: Text("Thêm khách vào phòng ${room.roomNumber}", style: const TextStyle(color: Colors.blueAccent)),
             content: SingleChildScrollView(
               child: Column(
                 mainAxisSize: MainAxisSize.min,
@@ -278,7 +278,7 @@ class _DashboardPropertiScreenState extends State<DashboardPropertiScreen> {
       context: context,
       builder: (context) {
         return AlertDialog(
-          title: Text("Cấu hình P.${room.roomNumber}"),
+          title: Text("Cấu hình phòng ${room.roomNumber}"),
           content: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
@@ -297,7 +297,7 @@ class _DashboardPropertiScreenState extends State<DashboardPropertiScreen> {
                   context: context,
                   builder: (ctx) => AlertDialog(
                     title: const Text("Cảnh báo", style: TextStyle(color: Colors.red)),
-                    content: Text("Bạn có chắc chắn muốn xóa vĩnh viễn P.${room.roomNumber} không?"),
+                    content: Text("Bạn có chắc chắn muốn xóa vĩnh viễn phòng ${room.roomNumber} không?"),
                     actions: [
                       TextButton(onPressed: () => Navigator.pop(ctx), child: const Text("Hủy")),
                       ElevatedButton(

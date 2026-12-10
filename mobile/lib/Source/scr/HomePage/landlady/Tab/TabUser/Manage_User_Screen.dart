@@ -159,7 +159,7 @@ class _ManageUserScreenState extends State<ManageUserScreen> {
                                   Row(
                                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                                     children: [
-                                      Text("${history.propertyName} – P.${history.roomNumber}", style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+                                      Text("${history.propertyName} – Phòng ${history.roomNumber}", style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
                                       Container(
                                         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                                         decoration: BoxDecoration(color: isActive ? Colors.green : Colors.grey, borderRadius: BorderRadius.circular(6)),
@@ -556,7 +556,7 @@ class _ManageUserScreenState extends State<ManageUserScreen> {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text("${summary.propertyName} – P.${summary.roomNumber}", style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+              Text("${summary.propertyName} – Phòng ${summary.roomNumber}", style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                 decoration: BoxDecoration(color: isRoomPaid ? Colors.green : Colors.red, borderRadius: BorderRadius.circular(6)),
@@ -633,7 +633,7 @@ class _ManageUserScreenState extends State<ManageUserScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text("${room.propertyName ?? 'Khu trọ'} – P.${room.roomNumber}", style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+          Text("${room.propertyName ?? 'Khu trọ'} – Phòng ${room.roomNumber}", style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
           const SizedBox(height: 6),
           Text("Giá thuê: ${formatCurrency.format(room.price ?? 0)} / tháng", style: TextStyle(color: Colors.grey.shade700)),
           const SizedBox(height: 6),

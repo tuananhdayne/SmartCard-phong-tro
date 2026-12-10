@@ -430,18 +430,30 @@ class _ServiceRoomScreenState extends State<ServiceRoomScreen> {
                               const SizedBox(height: 16),
                               Container(width: 50, height: 5, decoration: BoxDecoration(color: Colors.grey.shade300, borderRadius: BorderRadius.circular(10))),
                               const SizedBox(height: 16),
-                              Row(
-                                mainAxisAlignment: MainAxisAlignment.center,
+                              Padding(
+                                padding: const EdgeInsets.symmetric(horizontal: 16),
+                                child: Row(
                                 children: [
-                                  Text("$propertyName - P.$roomNumber", style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold, color: Colors.blueAccent)),
+                                  // Trước: "[DEMO] Khu trọ số 1 - P.P102" một dòng -> tràn màn hình (RIGHT OVERFLOWED)
+                                  Expanded(
+                                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                                      Text("Phòng $roomNumber",
+                                          style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold, color: Colors.blueAccent)),
+                                      Text(propertyName,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: TextStyle(fontSize: 14, color: Colors.grey.shade700)),
+                                    ]),
+                                  ),
                                   const SizedBox(width: 10),
                                   // NÚT LỊCH SỬ HÓA ĐƠN
                                   IconButton(
-                                    icon: const Icon(Icons.history_edu, color: Colors.orange),
+                                    icon: Icon(Icons.history_edu, color: Colors.blueGrey.shade600),
                                     tooltip: "Lịch sử hóa đơn",
                                     onPressed: () => _showInvoiceHistory(roomId),
                                   )
                                 ],
+                              ),
                               ),
                               const SizedBox(height: 10),
 
