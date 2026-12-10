@@ -44,7 +44,7 @@ public class MediaStorageService {
     public BufferedImage readUpload(MultipartFile file) {
         if (file == null || file.isEmpty()) throw new IllegalArgumentException("Bắt buộc phải có ảnh chân dung để ghi lên thẻ");
         if (file.getSize() > MAX_UPLOAD_BYTES) throw new IllegalArgumentException("Ảnh tối đa 8MB");
-        if (file.getContentType() != null && !ALLOWED_TYPES.contains(file.getContentType().toLowerCase())) {
+        if (!loaiChoPhep(file.getContentType())) {
             throw new IllegalArgumentException("Chỉ nhận ảnh JPEG/PNG/WEBP");
         }
         try {
@@ -54,6 +54,17 @@ public class MediaStorageService {
         } catch (IOException e) {
             throw new IllegalArgumentException("Không đọc được ảnh: " + e.getMessage());
         }
+    }
+
+    /**
+     * Content-Type do client tự khai, chỉ dùng để loại sớm file rõ ràng không phải ảnh (vd application/pdf).
+     * Rỗng / application/octet-stream = client không biết loại (Dart http MultipartFile.fromBytes mặc định
+     * gửi octet-stream) => cho qua, ImageIO giải mã thật sẽ quyết định.
+     */
+    static boolean loaiChoPhep(String contentType) {
+        if (contentType == null || contentType.isBlank()) return true;
+        String t = contentType.toLowerCase().split(";")[0].trim();
+        return t.equals("application/octet-stream") || ALLOWED_TYPES.contains(t);
     }
 
     /** Mã hóa lại thành JPEG (cạnh dài <= maxEdge): bỏ mọi dữ liệu lạ nhét trong file gốc, chỉ giữ điểm ảnh. */
