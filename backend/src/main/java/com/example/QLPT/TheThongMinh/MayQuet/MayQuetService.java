@@ -50,6 +50,7 @@ import java.util.Set;
 @Service
 @RequiredArgsConstructor
 public class MayQuetService {
+    private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(MayQuetService.class);
 
     /** Mở cổng (gộp vào/ra) · mở tủ bưu kiện của chính mình. Mượn / trả đồ đi qua /items/borrow|return (chọn từ danh mục). */
     static final Set<String> ACTIONS = Set.of("GATE_OPEN", "LOCKER_OPEN");
@@ -127,6 +128,24 @@ public class MayQuetService {
     }
 
     /**
+     * Trạm quẹt trong app (/api/kiosk) gọi sau khi người thuê nhập đúng PIN: đồng bộ khóa + ủy quyền offline
+     * xuống chip giống máy quẹt C# (reader()). Trước đây chỉ máy quẹt C# làm việc này => demo chỉ dùng tablet thì
+     * app người thuê báo "Chip chưa nhận cài đặt mới" mãi. Lỗi (đầu đọc bận, thẻ vừa rút) bỏ qua, lần sau thử lại.
+     */
+    @Transactional
+    public void dongBoChip(String cardUid) {
+        try {
+            JsonNode s = bridge.status();
+            String uid = s.path("cardUid").asText("");
+            if (!s.path("cardPresent").asBoolean(false) || cardUid == null || !uid.equalsIgnoreCase(cardUid.trim())) return;
+            dongBoKhoa(uid, s.path("cardState").asText(""));
+        } catch (RuntimeException e) {
+            // không chặn thao tác của người thuê
+            log.warn("Đồng bộ chip {} chưa xong: {}", cardUid, e.toString());
+        }
+    }
+
+    /**
      * ĐỒNG BỘ KHÓA SERVER -> CHIP mỗi khi thẻ nằm trong cây lúc có server (server là bên quyết định):
      *  - Server LOCKED / REVOKED mà chip chưa khóa => ghi KHÓA vào chip (lệnh ký bởi server). Từ đó kể cả khi
      *    máy quẹt mất kết nối server, chip vẫn từ chối PIN => cây không cho dùng thẻ.
@@ -158,6 +177,7 @@ public class MayQuetService {
             return dongBoOffline(c);
         } catch (RuntimeException e) {
             // đầu đọc bận / thẻ vừa rút: lần dò sau thử lại
+            log.warn("Đồng bộ chip {} chưa xong: {}", uid, e.toString());
         }
         return false;
     }
