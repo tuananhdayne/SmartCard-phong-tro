@@ -101,7 +101,7 @@ class _IssueCardScreenState extends State<IssueCardScreen> {
         context: context,
         builder: (ctx) => AlertDialog(
           title: const Text('Phòng đã có thẻ'),
-          content: Text('Phòng ${c.roomNumber} đang có thẻ (${c.currentCardStatus}). Cấp thẻ mới sẽ THU HỒI thẻ cũ. Tiếp tục?'),
+          content: Text('Phòng ${c.roomNumber} đang có thẻ (${c.currentCardStatus}). Cấp thẻ mới sẽ thu hồi thẻ cũ. Tiếp tục?'),
           actions: [
             TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Hủy')),
             FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Cấp thẻ mới')),
@@ -267,7 +267,7 @@ class _IssueCardScreenState extends State<IssueCardScreen> {
         icon: _busy
             ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
             : const Icon(Icons.nfc),
-        label: const Text('CẤP THẺ (ghi tất cả xuống chip)'),
+        label: const Text('Cấp thẻ và ghi xuống chip'),
       ),
     ]);
   }

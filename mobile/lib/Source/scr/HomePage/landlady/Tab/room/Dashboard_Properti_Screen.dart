@@ -258,7 +258,7 @@ class _DashboardPropertiScreenState extends State<DashboardPropertiScreen> {
                     _showSnackBar(e.toString().replaceAll("Exception: ", ""), Colors.red);
                   }
                 },
-                child: const Text("TẠO HỢP ĐỒNG", style: TextStyle(color: Colors.white)),
+                child: const Text("Tạo hợp đồng", style: TextStyle(color: Colors.white)),
               )
             ],
           );
@@ -318,7 +318,7 @@ class _DashboardPropertiScreenState extends State<DashboardPropertiScreen> {
                   ),
                 );
               },
-              child: const Text("XÓA PHÒNG", style: TextStyle(color: Colors.red)),
+              child: const Text("Xóa phòng", style: TextStyle(color: Colors.red)),
             ),
 
             // NÚT LƯU THAY ĐỔI

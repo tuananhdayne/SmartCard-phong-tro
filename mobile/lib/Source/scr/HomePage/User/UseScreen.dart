@@ -422,17 +422,17 @@ class _UserScreenState extends State<UserScreen> {
                                         return Padding(
                                           padding: const EdgeInsets.only(bottom: 8),
                                           child: Row(children: [
-                                            const Expanded(child: Text("🏠 Tiền phòng & phí khác:", style: TextStyle(fontWeight: FontWeight.bold))),
+                                            const Expanded(child: Text("Tiền phòng & phí khác:", style: TextStyle(fontWeight: FontWeight.bold))),
                                             Text(formatCurrency.format(rest), style: const TextStyle(fontWeight: FontWeight.bold)),
                                           ]),
                                         );
                                       }),
-                                      const Text("CHỈ SỐ TIÊU THỤ", style: TextStyle(fontWeight: FontWeight.bold, color: Colors.grey)),
+                                      const Text("Chỉ số tiêu thụ", style: TextStyle(fontWeight: FontWeight.bold, color: Colors.grey)),
                                       const SizedBox(height: 8),
                                       Row(
                                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                                         children: [
-                                          const Text("⚡ Điện:"),
+                                          const Text("Điện:"),
                                           Text("Cũ: ${inv.oldElectricity} - Mới: ${inv.newElectricity} = ${inv.electricUsage} kWh", style: const TextStyle(fontWeight: FontWeight.bold)),
                                         ],
                                       ),
@@ -448,7 +448,7 @@ class _UserScreenState extends State<UserScreen> {
                                       Row(
                                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                                         children: [
-                                          const Text("💧 Nước:"),
+                                          const Text("Nước:"),
                                           Text("Cũ: ${inv.oldWater} - Mới: ${inv.newWater} = ${inv.waterUsage} Khối", style: const TextStyle(fontWeight: FontWeight.bold)),
                                         ],
                                       ),
@@ -461,7 +461,7 @@ class _UserScreenState extends State<UserScreen> {
                                         ],
                                       ),
                                       const Divider(),
-                                      const Text("DỊCH VỤ KHÁC", style: TextStyle(fontWeight: FontWeight.bold, color: Colors.grey)),
+                                      const Text("Dịch vụ khác", style: TextStyle(fontWeight: FontWeight.bold, color: Colors.grey)),
                                       const SizedBox(height: 8),
                                       if (inv.extraServices.isEmpty) const Text("Không có dịch vụ thêm."),
                                       ...inv.extraServices.map((srv) => Row(
