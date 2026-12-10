@@ -141,7 +141,7 @@ class _SharedItemScreenState extends State<SharedItemScreen> {
           child: Text('${it.available}', style: TextStyle(color: it.available > 0 ? Colors.teal : Colors.orange)),
         ),
         title: Text(it.name),
-        subtitle: Text('Còn ${it.available} / ${it.quantity}${it.borrowed > 0 ? ' • đang mượn ${it.borrowed}' : ''}'),
+        subtitle: Text('Còn ${it.available} / ${it.quantity}${it.borrowed > 0 ? ', đang mượn ${it.borrowed}' : ''}'),
         trailing: Row(mainAxisSize: MainAxisSize.min, children: [
           IconButton(tooltip: 'Sửa', icon: const Icon(Icons.edit), onPressed: () => _edit(it)),
           IconButton(tooltip: 'Xóa', icon: const Icon(Icons.delete_outline, color: Colors.red), onPressed: () => _delete(it)),

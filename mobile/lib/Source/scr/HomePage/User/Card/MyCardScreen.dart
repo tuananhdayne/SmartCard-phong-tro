@@ -305,8 +305,8 @@ class _OtpCard extends StatelessWidget {
           ]),
           const SizedBox(height: 6),
           Text('${otp.isPinReset ? 'Chủ trọ đặt lại PIN thẻ' : '${otp.typeLabel} ${CardDialogs.vnd(otp.amount)}'}'
-              '${otp.roomNumber == null ? '' : ' • phòng ${otp.roomNumber}'}'
-              '${otp.source == null ? '' : ' • tại ${otp.source}'}'),
+              '${otp.roomNumber == null ? '' : ', phòng ${otp.roomNumber}'}'
+              '${otp.source == null ? '' : ', tại ${otp.source}'}'),
           const SizedBox(height: 8),
           Center(
             child: SelectableText(code,

@@ -179,7 +179,7 @@ class _DashboardPropertiScreenState extends State<DashboardPropertiScreen> {
                   DropdownButtonFormField<String>(
                     isExpanded: true,
                     itemHeight: null,
-                    decoration: const InputDecoration(labelText: "Chọn Khách Thuê", border: OutlineInputBorder()),
+                    decoration: const InputDecoration(labelText: "Chọn khách thuê", border: OutlineInputBorder()),
                     items: allUsers.map((user) {
                       // Trùng tên => phân biệt bằng SĐT, CCCD (4 số cuối), email
                       final cccd = user.identityCard ?? '';
@@ -187,7 +187,7 @@ class _DashboardPropertiScreenState extends State<DashboardPropertiScreen> {
                         if ((user.phoneNumber ?? '').isNotEmpty) user.phoneNumber!,
                         if (cccd.length >= 4) 'CCCD …${cccd.substring(cccd.length - 4)}',
                         user.email ?? '',
-                      ].join(' • ');
+                      ].join(', ');
                       return DropdownMenuItem<String>(
                         value: user.email, // Nhờ Set seenEmails ở trên, chắc chắn value này là duy nhất
                         child: Text("${user.fullName ?? ''}\n$chiTiet", maxLines: 2, overflow: TextOverflow.ellipsis),

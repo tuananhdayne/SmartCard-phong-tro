@@ -87,9 +87,9 @@ class CardDialogs {
                   style: const TextStyle(fontSize: 34, fontWeight: FontWeight.bold, letterSpacing: 6, fontFamily: 'monospace')),
             ),
             const SizedBox(height: 8),
-            const Text('• PIN chỉ hiện 1 lần – server KHÔNG lưu PIN (chỉ lưu bản băm để xác minh khi quên PIN).\n'
-                '• Đưa trực tiếp cho người thuê và nhắc họ đổi sang PIN riêng ở máy quẹt.\n'
-                '• Người thuê nên giữ PIN này: quên PIN thì tự đặt lại bằng PIN ban đầu + CCCD + ngày sinh.',
+            const Text('PIN chỉ hiện 1 lần; server không lưu PIN, chỉ lưu bản băm để xác minh khi quên PIN.\n\n'
+                'Đưa trực tiếp cho người thuê và nhắc họ đổi sang PIN riêng ở máy quẹt.\n\n'
+                'Người thuê nên giữ PIN này: quên PIN thì tự đặt lại bằng PIN ban đầu + CCCD + ngày sinh.',
                 style: TextStyle(fontSize: 12, color: Colors.grey)),
           ]),
           actions: [FilledButton(onPressed: () => Navigator.pop(ctx), child: const Text('Đã đưa PIN cho người thuê'))],

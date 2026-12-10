@@ -93,7 +93,7 @@ class ResidentCardView extends StatelessWidget {
                     if (an)
                       _line(Icons.lock, 'Đọc chip + PIN để xem')
                     else if (chip != null) ...[
-                      _line(Icons.meeting_room, 'Phòng ${chip!.roomNumber ?? '—'}${chip!.propertyName == null ? '' : ' • ${chip!.propertyName}'}'),
+                      _line(Icons.meeting_room, 'Phòng ${chip!.roomNumber ?? '—'}${chip!.propertyName == null ? '' : ', ${chip!.propertyName}'}'),
                       if (chip!.dateOfBirth != null) _line(Icons.cake, chip!.dateOfBirth!),
                       _line(Icons.event, 'HSD ${chip!.expiryDate ?? '—'}'),
                     ] else ...[

@@ -337,8 +337,8 @@ class _IssueCardScreenState extends State<IssueCardScreen> {
                 ),
                 title: Text(c.fullName ?? '—'),
                 subtitle: Text(
-                  '${c.propertyName ?? ''} • ${c.phoneNumber ?? ''}'
-                  '${c.currentCardId != null ? ' • đang có thẻ' : ''}'
+                  '${c.propertyName ?? ''}, ${c.phoneNumber ?? ''}'
+                  '${c.currentCardId != null ? ' – đang có thẻ' : ''}'
                   '${c.ready ? '' : '\n⚠ Thiếu: ${c.missing.join(', ')}'}',
                 ),
                 isThreeLine: !c.ready,
@@ -432,7 +432,7 @@ class _GiaoTuDialogState extends State<_GiaoTuDialog> {
   Widget build(BuildContext context) => AlertDialog(
         title: const Text('Giao tủ bưu kiện'),
         content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          Text('${widget.nguoi} • ${widget.khu}', style: const TextStyle(color: Colors.grey)),
+          Text('${widget.nguoi}, ${widget.khu}', style: const TextStyle(color: Colors.grey)),
           const SizedBox(height: 8),
           DropdownButtonFormField<int?>(
             initialValue: _id,

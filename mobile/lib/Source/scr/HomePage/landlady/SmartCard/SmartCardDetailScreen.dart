@@ -135,8 +135,8 @@ class _SmartCardDetailScreenState extends State<SmartCardDetailScreen> {
         setState(() => _historyToken++);
         CardDialogs.toast(
           context,
-          'Đã nạp ${CardDialogs.vnd(ticket.amount)} • Số dư ${CardDialogs.vnd(r.balance)}'
-          '${r.macValid ? '' : ' – chữ ký chip KHÔNG hợp lệ!'}',
+          'Đã nạp ${CardDialogs.vnd(ticket.amount)}, số dư ${CardDialogs.vnd(r.balance)}'
+          '${r.macValid ? '' : ' – chữ ký chip không hợp lệ'}',
           error: !r.macValid,
         );
         return;
@@ -171,7 +171,7 @@ class _SmartCardDetailScreenState extends State<SmartCardDetailScreen> {
       _chipImg = img;
     });
     CardDialogs.toast(context,
-        r.matchesServer ? 'Đã đọc chip – dữ liệu khớp server' : 'Đã đọc chip – KHÔNG khớp server, nên ghi lại xuống thẻ',
+        r.matchesServer ? 'Đã đọc chip – dữ liệu khớp server' : 'Đã đọc chip – không khớp server, nên ghi lại xuống thẻ',
         error: !r.matchesServer);
   }
 
@@ -382,7 +382,7 @@ class _SmartCardDetailScreenState extends State<SmartCardDetailScreen> {
                   ),
                 ])
               else
-                _section('Thông tin (đọc từ chip)', _chip!.matchesServer ? 'Khớp với dữ liệu server' : '⚠ KHÔNG khớp server – nên "Ghi lại xuống thẻ"', [
+                _section('Thông tin (đọc từ chip)', _chip!.matchesServer ? 'Khớp với dữ liệu server' : 'Không khớp server – nên "Ghi lại xuống thẻ"', [
                   if (_chipImg != null)
                     Padding(
                       padding: const EdgeInsets.only(bottom: 8),
@@ -412,7 +412,7 @@ class _SmartCardDetailScreenState extends State<SmartCardDetailScreen> {
                   _row('Email', _chip!.tenantEmail),
                   _row('Lần dùng cuối', CardDialogs.dateTime(c.lastSeenAt)),
                   _row('Card UID', c.cardUid),
-                  _row('Phiên bản', 'info v${c.infoVersion} • ảnh v${c.photoVersion}'),
+                  _row('Phiên bản', 'thông tin v${c.infoVersion}, ảnh v${c.photoVersion}'),
                   if (!c.photoAvailable && _detail?.photoPurgedAt != null) _row('Ảnh', 'Đã hết hạn lưu trữ trên server'),
                 ], trailing: Row(mainAxisSize: MainAxisSize.min, children: [
                   IconButton(tooltip: 'Sửa thông tin', icon: const Icon(Icons.edit), onPressed: c.isRevoked ? null : _editInfo),
@@ -616,7 +616,7 @@ class CardLogTile extends StatelessWidget {
           if (log.deviceId != null) log.deviceId!,
           if (!log.granted && log.reason != null) log.reason!,
           if (log.note != null) log.note!,
-        ].join(' • ')),
+        ].join(', ')),
       );
 }
 
@@ -630,8 +630,8 @@ class CardTransactionTile extends StatelessWidget {
   Widget build(BuildContext context) => ListTile(
         dense: true,
         leading: Icon(tx.isCredit ? Icons.arrow_downward : Icons.arrow_upward, color: tx.isCredit ? Colors.green : Colors.orange),
-        title: Text('${tx.isCredit ? '+' : '-'}${CardDialogs.vnd(tx.amount)}  •  Số dư ${CardDialogs.vnd(tx.balanceAfter)}'),
-        subtitle: Text('${CardDialogs.dateTime(tx.createdAt)}${tx.description == null ? '' : ' • ${tx.description}'}'),
+        title: Text('${tx.isCredit ? '+' : '-'}${CardDialogs.vnd(tx.amount)}, số dư ${CardDialogs.vnd(tx.balanceAfter)}'),
+        subtitle: Text('${CardDialogs.dateTime(tx.createdAt)}${tx.description == null ? '' : ' – ${tx.description}'}'),
         trailing: Icon(tx.macValid ? Icons.verified_user : Icons.gpp_bad, size: 18, color: tx.macValid ? Colors.green : Colors.red),
       );
 }
