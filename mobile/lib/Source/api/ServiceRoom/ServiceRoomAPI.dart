@@ -168,7 +168,9 @@ class ServiceRoomAPI {
     var multipartFile = http.MultipartFile.fromBytes(
         'image',
         bytes,
-        filename: imageFile.name.isEmpty ? 'image.jpg' : imageFile.name
+        filename: imageFile.name.isEmpty ? 'image.jpg' : imageFile.name,
+        // Không đặt => application/octet-stream => server cũ từ chối "Chỉ nhận ảnh JPEG/PNG/WEBP"
+        contentType: _imageType(bytes),
     );
 
     request.files.add(multipartFile);
@@ -185,5 +187,15 @@ class ServiceRoomAPI {
     } catch (e) {
       throw Exception("Lỗi chốt số: ${e.toString().replaceAll("Exception: ", "")}");
     }
+  }
+
+  /// Loại ảnh theo vài byte đầu (image_picker không phải lúc nào cũng cho mimeType).
+  static MediaType _imageType(List<int> b) {
+    if (b.length >= 4 && b[0] == 0x89 && b[1] == 0x50 && b[2] == 0x4E && b[3] == 0x47) return MediaType('image', 'png');
+    if (b.length >= 12 && b[0] == 0x52 && b[1] == 0x49 && b[2] == 0x46 && b[3] == 0x46 &&
+        b[8] == 0x57 && b[9] == 0x45 && b[10] == 0x42 && b[11] == 0x50) {
+      return MediaType('image', 'webp');
+    }
+    return MediaType('image', 'jpeg');
   }
 }
