@@ -666,8 +666,8 @@ class _CardQuetScreenState extends State<CardQuetScreen> {
           ),
         ),
         const SizedBox(height: 18),
-        const Text('RA VÀO & TIỆN ÍCH  ·  xác thực RSA',
-            style: TextStyle(color: Colors.white54, fontSize: 12, fontWeight: FontWeight.w600, letterSpacing: 0.5)),
+        const Text('Ra vào và tiện ích (xác thực RSA)',
+            style: TextStyle(color: Colors.white54, fontSize: 13, fontWeight: FontWeight.w600)),
         const SizedBox(height: 8),
         Row(
           children: [
@@ -720,8 +720,8 @@ class _CardQuetScreenState extends State<CardQuetScreen> {
           ],
         ),
         const SizedBox(height: 18),
-        const Text('THANH TOÁN  ·  OTP + PIN + RSA',
-            style: TextStyle(color: Colors.white54, fontSize: 12, fontWeight: FontWeight.w600, letterSpacing: 0.5)),
+        const Text('Thanh toán (OTP, PIN, RSA)',
+            style: TextStyle(color: Colors.white54, fontSize: 13, fontWeight: FontWeight.w600)),
         const SizedBox(height: 8),
         _actionButton(
           icon: Icons.payments_outlined,
