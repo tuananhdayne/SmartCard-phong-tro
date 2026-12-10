@@ -159,7 +159,7 @@ class _ManageUserScreenState extends State<ManageUserScreen> {
                                   Row(
                                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                                     children: [
-                                      Text("🏠 ${history.propertyName} - P.${history.roomNumber}", style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+                                      Text("${history.propertyName} – P.${history.roomNumber}", style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
                                       Container(
                                         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                                         decoration: BoxDecoration(color: isActive ? Colors.green : Colors.grey, borderRadius: BorderRadius.circular(6)),
@@ -168,9 +168,9 @@ class _ManageUserScreenState extends State<ManageUserScreen> {
                                     ],
                                   ),
                                   const Divider(),
-                                  Text("📅 Từ: ${history.startDate ?? '---'}   Đến: ${history.endDate ?? '---'}", style: TextStyle(color: Colors.grey.shade700)),
+                                  Text("Từ ${history.startDate ?? '---'} đến ${history.endDate ?? '---'}", style: TextStyle(color: Colors.grey.shade700)),
                                   const SizedBox(height: 4),
-                                  Text("💰 Đặt cọc: ${formatCurrency.format(history.depositAmount)}", style: const TextStyle(fontWeight: FontWeight.w500)),
+                                  Text("Đặt cọc: ${formatCurrency.format(history.depositAmount)}", style: const TextStyle(fontWeight: FontWeight.w500)),
 
                                   const SizedBox(height: 12),
                                   Container(
@@ -556,7 +556,7 @@ class _ManageUserScreenState extends State<ManageUserScreen> {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text("🏠 ${summary.propertyName} P.${summary.roomNumber}", style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+              Text("${summary.propertyName} – P.${summary.roomNumber}", style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                 decoration: BoxDecoration(color: isRoomPaid ? Colors.green : Colors.red, borderRadius: BorderRadius.circular(6)),
@@ -610,7 +610,7 @@ class _ManageUserScreenState extends State<ManageUserScreen> {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              const Text("TỔNG CỘNG:", style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16, color: Colors.black)),
+              const Text("Tổng cộng", style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16, color: Colors.black)),
               Text(formatCurrency.format(summary.totalAmount), style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16, color: isRoomPaid ? Colors.green.shade700 : Colors.red.shade700)),
             ],
           )
@@ -633,13 +633,13 @@ class _ManageUserScreenState extends State<ManageUserScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text("🏠 ${room.propertyName ?? 'Khu trọ'} P.${room.roomNumber}", style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+          Text("${room.propertyName ?? 'Khu trọ'} – P.${room.roomNumber}", style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
           const SizedBox(height: 6),
-          Text("💰 Giá thuê: ${formatCurrency.format(room.price ?? 0)}/tháng", style: TextStyle(color: Colors.grey.shade700)),
+          Text("Giá thuê: ${formatCurrency.format(room.price ?? 0)} / tháng", style: TextStyle(color: Colors.grey.shade700)),
           const SizedBox(height: 6),
           Row(
             children: [
-              const Text("🏷️ Tháng này: "),
+              const Text("Tháng này: "),
               Text(isRoomPaid ? "Đã đóng" : "Chưa đóng", style: TextStyle(color: isRoomPaid ? Colors.green.shade700 : Colors.red.shade700, fontWeight: FontWeight.bold))
             ],
           )

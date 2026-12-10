@@ -266,7 +266,7 @@ class _AddRentalRoomScreenState extends State<AddRentalRoomScreen> {
     return Scaffold(
       backgroundColor: Colors.grey[50],
       appBar: AppBar(
-        title: const Text("Thêm Khu Trọ Mới", style: TextStyle(color: Colors.white)),
+        title: const Text("Thêm khu trọ", style: TextStyle(color: Colors.white)),
         backgroundColor: Colors.blueAccent,
         iconTheme: const IconThemeData(color: Colors.white),
       ),
@@ -286,7 +286,7 @@ class _AddRentalRoomScreenState extends State<AddRentalRoomScreen> {
               _buildTextField(controller: _nameController, label: "Tên khu trọ (VD: Trọ Cầu Giấy)", icon: Icons.home),
 
               const Text(
-                "Địa chỉ Khu Trọ",
+                "Địa chỉ",
                 style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Colors.blueGrey),
               ),
               const SizedBox(height: 10),
@@ -364,37 +364,29 @@ class _AddRentalRoomScreenState extends State<AddRentalRoomScreen> {
 
               const Divider(height: 30),
 
-              Row(
-                children: [
-                  Expanded(
-                    child: _buildTextField(
-                      controller: _billingDayController,
-                      label: "Ngày chốt tiền (1-31)",
-                      icon: Icons.calendar_month,
-                      isNumber: true,
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: _buildTextField(
-                      controller: _deadlineDayController,
-                      label: "Hạn đóng (1-31)",
-                      icon: Icons.warning_amber,
-                      isNumber: true,
-                    ),
-                  ),
-                ],
+              // Trước: 2 ô chung 1 hàng => "Ngày chốt…" / "Hạn đóng …" bị cắt.
+              _buildTextField(
+                controller: _billingDayController,
+                label: "Ngày chốt số hằng tháng (1–31)",
+                icon: Icons.calendar_month,
+                isNumber: true,
+              ),
+              _buildTextField(
+                controller: _deadlineDayController,
+                label: "Hạn đóng tiền hằng tháng (1–31)",
+                icon: Icons.event_busy,
+                isNumber: true,
               ),
 
               _buildTextField(
                 controller: _descriptionController,
-                label: "Mô tả (Không bắt buộc)",
+                label: "Mô tả (không bắt buộc)",
                 icon: Icons.description,
                 isRequired: false,
               ),
               _buildTextField(
                 controller: _rulesController,
-                label: "Nội quy (Không bắt buộc)",
+                label: "Nội quy (không bắt buộc)",
                 icon: Icons.rule,
                 isRequired: false,
               ),
@@ -413,7 +405,7 @@ class _AddRentalRoomScreenState extends State<AddRentalRoomScreen> {
                   child: _isLoading
                       ? const CircularProgressIndicator(color: Colors.white)
                       : const Text(
-                    "LƯU KHU TRỌ",
+                    "Lưu khu trọ",
                     style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Colors.white),
                   ),
                 ),

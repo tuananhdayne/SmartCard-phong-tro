@@ -142,7 +142,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
     final missingDob = _triedSubmit && _dob == null;
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Đăng ký tài khoản người thuê'),
+        title: const Text('Đăng ký người thuê'),
         backgroundColor: Colors.blueAccent,
         foregroundColor: Colors.white,
       ),
@@ -263,7 +263,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                       child: _loading
                           ? const SizedBox(
                               width: 24, height: 24, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2.5))
-                          : const Text('ĐĂNG KÝ', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+                          : const Text('Đăng ký', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
                     ),
                   ),
                 ],

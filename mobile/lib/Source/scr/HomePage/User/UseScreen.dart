@@ -4,6 +4,8 @@ import 'package:qlpt_frontend/Source/scr/widgets/Motion.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:qlpt_frontend/Source/scr/widgets/TopToast.dart';
 import 'package:intl/intl.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 
@@ -244,22 +246,19 @@ class _UserScreenState extends State<UserScreen> {
                 children: [
                   Container(
                     padding: const EdgeInsets.all(16),
-                    decoration: BoxDecoration(
-                      color: Colors.orange.shade500,
-                      borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
-                    ),
+                    // Đầu hộp nền trắng (trước: dải cam đặc) – để mã QR và số tiền là thứ nổi bật nhất.
                     child: Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        const Text("Thanh toán hóa đơn", style: TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold)),
-                        InkWell(
-                          onTap: () => Navigator.pop(context),
-                          child: const Icon(Icons.close, color: Colors.white),
+                        const Text("Thanh toán hóa đơn", style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+                        IconButton(
+                          tooltip: "Đóng",
+                          onPressed: () => Navigator.pop(context),
+                          icon: const Icon(Icons.close),
                         )
                       ],
                     ),
                   ),
-                  const SizedBox(height: 16),
                   const Text("Quét mã QR bằng ứng dụng ngân hàng", style: TextStyle(fontSize: 14, color: Colors.grey)),
                   const SizedBox(height: 16),
                   ClipRRect(
@@ -269,11 +268,11 @@ class _UserScreenState extends State<UserScreen> {
                       authenticated: false,
                       height: 250,
                       width: 250,
-                      fit: BoxFit.cover,
+                      fit: BoxFit.contain, // cover cắt mất logo VietQR ở mép trên
                       placeholder: (context) => const SizedBox(
                         height: 250,
                         width: 250,
-                        child: Center(child: CircularProgressIndicator(color: Colors.orange)),
+                        child: Center(child: CircularProgressIndicator(color: Colors.green)),
                       ),
                       errorBuilder: (context, error) => const SizedBox(
                         height: 250,
@@ -289,18 +288,24 @@ class _UserScreenState extends State<UserScreen> {
                     child: Column(
                       children: [
                         _buildPaymentDetailRow("Ngân hàng:", qrData.bankId ?? "---"),
-                        _buildPaymentDetailRow("Số tài khoản:", qrData.accountNo ?? "---"),
+                        _buildPaymentDetailRow("Số tài khoản:", qrData.accountNo ?? "---", copy: true),
                         _buildPaymentDetailRow("Chủ thẻ:", qrData.accountName ?? "---"),
-                        _buildPaymentDetailRow("Số tiền:", formatCurrency.format(qrData.amount), color: Colors.red),
-                        _buildPaymentDetailRow("Nội dung:", qrData.transferContent ?? "---", color: Colors.blue),
+                        _buildPaymentDetailRow("Số tiền:", formatCurrency.format(qrData.amount), big: true),
+                        _buildPaymentDetailRow("Nội dung:", qrData.transferContent ?? "---", copy: true),
                       ],
                     ),
                   ),
                   const SizedBox(height: 10),
-                  const Text(
-                    "Lưu ý: Chuyển đúng nội dung để hệ thống tự động xác nhận",
-                    style: TextStyle(color: Colors.red, fontSize: 12, fontStyle: FontStyle.italic),
-                    textAlign: TextAlign.center,
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 20),
+                    child: Row(children: [
+                      Icon(Icons.info_outline, size: 18, color: Colors.blueGrey.shade500),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text("Giữ nguyên nội dung chuyển khoản để hệ thống tự xác nhận.",
+                            style: TextStyle(fontSize: 13, color: Colors.grey.shade700)),
+                      ),
+                    ]),
                   ),
                   const SizedBox(height: 16),
                 ],
@@ -316,12 +321,12 @@ class _UserScreenState extends State<UserScreen> {
     }
   }
 
-  Widget _buildPaymentDetailRow(String label, String value, {Color? color}) {
+  /// [copy]: có nút sao chép (số tài khoản, nội dung chuyển khoản – hay bị gõ sai). [big]: số tiền.
+  Widget _buildPaymentDetailRow(String label, String value, {bool copy = false, bool big = false}) {
     return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.only(bottom: 6),
       child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.center,
         children: [
           Text(label, style: const TextStyle(color: Colors.grey, fontSize: 14)),
           const SizedBox(width: 10),
@@ -329,9 +334,19 @@ class _UserScreenState extends State<UserScreen> {
             child: Text(
               value,
               textAlign: TextAlign.right,
-              style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: color ?? Colors.black87),
+              style: TextStyle(fontWeight: FontWeight.bold, fontSize: big ? 20 : 14, color: Colors.black87),
             ),
           ),
+          if (copy)
+            IconButton(
+              tooltip: "Sao chép",
+              visualDensity: VisualDensity.compact,
+              icon: Icon(Icons.copy_rounded, size: 18, color: Colors.green.shade700),
+              onPressed: () {
+                Clipboard.setData(ClipboardData(text: value));
+                TopToast.show(context, "Đã sao chép ${label.replaceAll(":", "").toLowerCase()}", Colors.green); // snackbar bị dialog che
+              },
+            ),
         ],
       ),
     );
@@ -385,21 +400,31 @@ class _UserScreenState extends State<UserScreen> {
                             elevation: 0,
                             shape: RoundedRectangleBorder(
                               borderRadius: BorderRadius.circular(16),
-                              side: BorderSide(color: isPaid ? Colors.green.shade300 : Colors.red.shade300, width: 1.5),
+                              side: BorderSide(color: isPaid ? Colors.green.shade300 : Colors.orange.shade300, width: 1.5),
                             ),
                             child: ExpansionTile(
-                              backgroundColor: isPaid ? Colors.green.shade50 : Colors.red.shade50,
-                              collapsedBackgroundColor: isPaid ? Colors.green.shade50 : Colors.red.shade50,
+                              // Chưa trả = cần làm (cam), không phải lỗi (đỏ)
+                              backgroundColor: isPaid ? Colors.green.shade50 : Colors.orange.shade50,
+                              collapsedBackgroundColor: isPaid ? Colors.green.shade50 : Colors.orange.shade50,
                               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
                               collapsedShape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
                               leading: CircleAvatar(
-                                backgroundColor: isPaid ? Colors.green : Colors.red,
-                                child: Icon(isPaid ? Icons.check : Icons.warning_amber, color: Colors.white),
+                                backgroundColor: isPaid ? Colors.green : Colors.orange.shade700,
+                                child: Icon(isPaid ? Icons.check : Icons.schedule, color: Colors.white),
                               ),
                               title: Text("Kỳ ${inv.billingCycle}", style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 18)),
-                              subtitle: Text(
-                                "Hạn nộp: ${inv.dueDate ?? '---'}\nTổng tiền: ${formatCurrency.format(inv.totalAmount)}",
-                                style: TextStyle(color: Colors.grey.shade800, fontWeight: FontWeight.bold),
+                              subtitle: Text.rich(
+                                TextSpan(children: [
+                                  TextSpan(
+                                    text: isPaid ? "Đã thanh toán\n" : "Chưa thanh toán – hạn ${_ngayVN(inv.dueDate)}\n",
+                                    style: TextStyle(
+                                        color: isPaid ? Colors.green.shade800 : Colors.orange.shade900, fontWeight: FontWeight.w600),
+                                  ),
+                                  TextSpan(
+                                    text: formatCurrency.format(inv.totalAmount),
+                                    style: const TextStyle(color: Colors.black87, fontWeight: FontWeight.bold, fontSize: 16),
+                                  ),
+                                ]),
                               ),
                               children: [
                                 Container(
@@ -422,18 +447,18 @@ class _UserScreenState extends State<UserScreen> {
                                         return Padding(
                                           padding: const EdgeInsets.only(bottom: 8),
                                           child: Row(children: [
-                                            const Expanded(child: Text("🏠 Tiền phòng & phí khác:", style: TextStyle(fontWeight: FontWeight.bold))),
+                                            const Expanded(child: Text("Tiền phòng & phí khác:", style: TextStyle(fontWeight: FontWeight.bold))),
                                             Text(formatCurrency.format(rest), style: const TextStyle(fontWeight: FontWeight.bold)),
                                           ]),
                                         );
                                       }),
-                                      const Text("CHỈ SỐ TIÊU THỤ", style: TextStyle(fontWeight: FontWeight.bold, color: Colors.grey)),
+                                      const Text("Chỉ số tiêu thụ", style: TextStyle(fontWeight: FontWeight.bold, color: Colors.grey)),
                                       const SizedBox(height: 8),
                                       Row(
                                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                                         children: [
-                                          const Text("⚡ Điện:"),
-                                          Text("Cũ: ${inv.oldElectricity} - Mới: ${inv.newElectricity} = ${inv.electricUsage} kWh", style: const TextStyle(fontWeight: FontWeight.bold)),
+                                          const Text("Điện:"),
+                                          Text("${inv.oldElectricity} → ${inv.newElectricity} = ${inv.electricUsage} kWh", style: const TextStyle(fontWeight: FontWeight.bold)),
                                         ],
                                       ),
                                       const SizedBox(height: 4),
@@ -441,15 +466,15 @@ class _UserScreenState extends State<UserScreen> {
                                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                                         children: [
                                           const Text("Thành tiền:"),
-                                          Text(formatCurrency.format(inv.electricTotal), style: const TextStyle(fontWeight: FontWeight.bold, color: Colors.orange)),
+                                          Text(formatCurrency.format(inv.electricTotal), style: const TextStyle(fontWeight: FontWeight.bold)),
                                         ],
                                       ),
                                       const Divider(),
                                       Row(
                                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                                         children: [
-                                          const Text("💧 Nước:"),
-                                          Text("Cũ: ${inv.oldWater} - Mới: ${inv.newWater} = ${inv.waterUsage} Khối", style: const TextStyle(fontWeight: FontWeight.bold)),
+                                          const Text("Nước:"),
+                                          Text("${inv.oldWater} → ${inv.newWater} = ${inv.waterUsage} khối", style: const TextStyle(fontWeight: FontWeight.bold)),
                                         ],
                                       ),
                                       const SizedBox(height: 4),
@@ -457,17 +482,17 @@ class _UserScreenState extends State<UserScreen> {
                                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                                         children: [
                                           const Text("Thành tiền:"),
-                                          Text(formatCurrency.format(inv.waterTotal), style: const TextStyle(fontWeight: FontWeight.bold, color: Colors.blue)),
+                                          Text(formatCurrency.format(inv.waterTotal), style: const TextStyle(fontWeight: FontWeight.bold)),
                                         ],
                                       ),
                                       const Divider(),
-                                      const Text("DỊCH VỤ KHÁC", style: TextStyle(fontWeight: FontWeight.bold, color: Colors.grey)),
+                                      const Text("Dịch vụ khác", style: TextStyle(fontWeight: FontWeight.bold, color: Colors.grey)),
                                       const SizedBox(height: 8),
                                       if (inv.extraServices.isEmpty) const Text("Không có dịch vụ thêm."),
                                       ...inv.extraServices.map((srv) => Row(
                                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                                         children: [
-                                          Text("🔹 ${srv.serviceName}:"),
+                                          Text(srv.serviceName),
                                           Text(formatCurrency.format(srv.appliedPrice), style: const TextStyle(fontWeight: FontWeight.bold)),
                                         ],
                                       )),
@@ -661,4 +686,11 @@ class _UserScreenState extends State<UserScreen> {
       ),
     );
   }
+}
+
+/// "2027-01-09" -> "09/01/2027"
+String _ngayVN(String? iso) {
+  if (iso == null || iso.isEmpty) return '---';
+  final m = RegExp(r'^(\d{4})-(\d{2})-(\d{2})').firstMatch(iso);
+  return m == null ? iso : '${m[3]}/${m[2]}/${m[1]}';
 }

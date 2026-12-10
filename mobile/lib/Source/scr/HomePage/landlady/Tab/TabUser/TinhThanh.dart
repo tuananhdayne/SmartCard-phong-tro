@@ -162,7 +162,7 @@ class _QueQuanPickerState extends State<QueQuanPicker> {
             requestFocusOnTap: true,
             expandedInsets: EdgeInsets.zero,
             menuHeight: 320,
-            label: const Text('Quê quán: Tỉnh / Thành phố'),
+            label: const Text('Quê quán (tỉnh)'),
             leadingIcon: const Icon(Icons.location_city, color: Colors.blueAccent),
             inputDecorationTheme: _vien,
             dropdownMenuEntries: [for (final t in snap.data!) DropdownMenuEntry(value: t, label: t.ten)],

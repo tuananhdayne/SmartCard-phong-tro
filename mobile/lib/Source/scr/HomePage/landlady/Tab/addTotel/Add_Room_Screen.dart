@@ -150,20 +150,16 @@ class _AddRoomScreenState extends State<AddRoomScreen> {
                   borderRadius: BorderRadius.circular(8),
                 ),
                 child: Text(
-                  "Đang thêm phòng cho khu trọ:\n👉 ${widget.propertyName}",
+                  "Khu trọ: ${widget.propertyName}",
                   style: const TextStyle(fontWeight: FontWeight.bold, color: Colors.blueAccent),
                 ),
               ),
               const SizedBox(height: 20),
               _buildTextField(controller: _roomNumberController, label: "Số / Tên phòng (VD: 101)", icon: Icons.meeting_room),
-              Row(
-                children: [
-                  Expanded(child: _buildTextField(controller: _areaController, label: "Diện tích (m2)", icon: Icons.straighten, isNumber: true)),
-                  const SizedBox(width: 10),
-                  Expanded(child: _buildTextField(controller: _capacityController, label: "Số người tối đa", icon: Icons.group, isNumber: true)),
-                ],
-              ),
-              _buildTextField(controller: _priceController, label: "Giá phòng (VNĐ/Tháng)", icon: Icons.attach_money, isNumber: true),
+              // Trước: 2 ô chung 1 hàng => nhãn bị cắt "Diện tích (…" / "Số người t…" trên điện thoại.
+              _buildTextField(controller: _areaController, label: "Diện tích (m²)", icon: Icons.straighten, isNumber: true),
+              _buildTextField(controller: _capacityController, label: "Số người tối đa", icon: Icons.group, isNumber: true),
+              _buildTextField(controller: _priceController, label: "Giá phòng (đồng / tháng)", icon: Icons.attach_money, isNumber: true),
               _buildTextField(controller: _amenitiesController, label: "Tiện ích (VD: Điều hòa, Máy giặt)", icon: Icons.kitchen),
               const SizedBox(height: 20),
               SizedBox(
@@ -177,7 +173,7 @@ class _AddRoomScreenState extends State<AddRoomScreen> {
                   onPressed: _isLoading ? null : _submitForm,
                   child: _isLoading
                       ? const CircularProgressIndicator(color: Colors.white)
-                      : const Text("TẠO PHÒNG TRỌ", style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Colors.white)),
+                      : const Text("Tạo phòng trọ", style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Colors.white)),
                 ),
               )
             ],

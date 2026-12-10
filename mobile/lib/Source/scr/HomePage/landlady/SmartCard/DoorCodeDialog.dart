@@ -1,6 +1,6 @@
 // Đường dẫn: lib/Source/scr/HomePage/landlady/SmartCard/DoorCodeDialog.dart
 //
-// MÃ CHUNG CỦA NHÀ TRỌ (chủ trọ xem / đặt / đổi): CHỈ dùng khi cây quẹt MẤT KẾT NỐI server – người thuê cắm thẻ + PIN,
+// MÃ CHUNG CỦA NHÀ TRỌ (chủ trọ xem / đặt / đổi): CHỈ dùng khi máy quẹt mất kết nối server – người thuê cắm thẻ + PIN,
 // rồi nhập đúng mã chung mới mở được cổng, tủ bưu kiện, mượn / trả đồ. Có server thì không cần mã.
 // Server lưu mã 2 dạng: bản băm PBKDF2 (cây quẹt tải về để tự kiểm, kể cả offline) + bản mã AES-256-GCM (chỉ để
 // chủ trọ xem lại ở đây). Đổi mã => cây quẹt tải bản băm mới ngay.
@@ -201,7 +201,7 @@ class _DoorCodeDialogState extends State<DoorCodeDialog> {
       title: const Row(children: [Icon(Icons.pin, color: Colors.indigo), SizedBox(width: 8), Text('Mã chung nhà trọ')]),
       content: SingleChildScrollView(
         child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          const Text('Chỉ dùng khi cây quẹt MẤT KẾT NỐI server: người thuê cắm thẻ + PIN, rồi nhập mã này mới mở được cổng, '
+          const Text('Chỉ dùng khi máy quẹt mất kết nối server: người thuê cắm thẻ + PIN, rồi nhập mã này mới mở được cổng, '
               'tủ bưu kiện, mượn / trả đồ. Có server thì không cần mã.', style: TextStyle(fontSize: 13, color: Colors.grey)),
           const SizedBox(height: 10),
           if (_status == null && _loi == null) const LinearProgressIndicator(),

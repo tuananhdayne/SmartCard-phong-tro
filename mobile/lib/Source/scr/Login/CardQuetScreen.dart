@@ -493,7 +493,7 @@ class _CardQuetScreenState extends State<CardQuetScreen> {
                     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
                   ),
                   onPressed: _resetSession,
-                  child: const Text('CHỜ THẺ KHÁC', style: TextStyle(fontWeight: FontWeight.bold)),
+                  child: const Text('Chờ thẻ khác', style: TextStyle(fontWeight: FontWeight.bold)),
                 ),
               )
             else ...[
