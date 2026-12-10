@@ -37,7 +37,7 @@ class _RealCompareScreenState extends State<RealCompareScreen> {
 
   Future<void> _loadStats() async {
     try {
-      final s = await DemoAPI.stats(); // Đếm bản ghi thật trong database
+      final s = await DemoAPI.stats(); // Chỉ đếm dữ liệu demo ([DEMO] ...), không phải toàn bộ
       if (mounted) setState(() => _dbStats = s);
     } catch (e) {
       if (mounted) setState(() => _statsError = '$e');
@@ -71,6 +71,8 @@ class _RealCompareScreenState extends State<RealCompareScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
+        backgroundColor: Colors.blueAccent,
+        foregroundColor: Colors.white,
         title: const Text('Đo trên app thật', style: TextStyle(fontSize: 17)),
         actions: [
           PopupMenuButton<String>(
@@ -112,9 +114,9 @@ class _RealCompareScreenState extends State<RealCompareScreen> {
       child: Padding(
         padding: const EdgeInsets.all(12),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text(PerfFlags.buildLabel, style: const TextStyle(fontWeight: FontWeight.bold)),
+          Text(PerfFlags.buildOptimized ? 'Bản đã tối ưu' : 'Bản chưa tối ưu', style: const TextStyle(fontWeight: FontWeight.bold)),
           const SizedBox(height: 6),
-          const Text('Dữ liệu thật trong database của tài khoản đang đăng nhập (đo đọc qua API thật của server):',
+          const Text('Số bản ghi demo ([DEMO]) đang có. Bài đo đọc toàn bộ dữ liệu của tài khoản qua API thật, nên muốn đo với nhiều dữ liệu thì sinh demo trước:',
               style: TextStyle(fontSize: 12)),
           const SizedBox(height: 4),
           if (s == null)
@@ -141,15 +143,15 @@ class _RealCompareScreenState extends State<RealCompareScreen> {
   // ---------------------------------------------------------------- Nút đo từng loại dữ liệu
   Widget _runCard() {
     return Card(
-      color: Colors.amber.shade50,
+      color: Colors.blueGrey.shade50,
       child: Padding(
         padding: const EdgeInsets.all(12),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          const Text('ĐO: tắt hẳn app → bật lại → đo', style: TextStyle(fontWeight: FontWeight.bold)),
+          const Text('Đo: tắt hẳn app → bật lại → đo', style: TextStyle(fontWeight: FontWeight.bold)),
           const SizedBox(height: 4),
           const Text(
-              'Mỗi loại dữ liệu đo 3 tình huống: CHƯA tối ưu · ĐÃ tối ưu lần đầu (xóa dữ liệu lưu trên máy trước) · '
-              'ĐÃ tối ưu mở lại app. Lặp nhiều lần, lấy trung vị.',
+              'Mỗi loại dữ liệu đo 3 tình huống: chưa tối ưu; đã tối ưu, lần đầu (xóa dữ liệu lưu trên máy trước); '
+              'đã tối ưu, mở lại app. Lặp nhiều lần, lấy trung vị.',
               style: TextStyle(fontSize: 12)),
           const SizedBox(height: 8),
           Row(children: [
@@ -186,7 +188,7 @@ class _RealCompareScreenState extends State<RealCompareScreen> {
             width: double.infinity,
             child: FilledButton.icon(
               icon: const Icon(Icons.play_arrow),
-              label: const Text('ĐO TẤT CẢ'),
+              label: const Text('Đo tất cả'),
               onPressed: () => _start([for (final s in realScreens) s.id]),
             ),
           ),
@@ -221,13 +223,13 @@ class _RealCompareScreenState extends State<RealCompareScreen> {
           Row(children: [
             Icon(regs.isEmpty ? Icons.check_circle : Icons.warning_amber, color: regs.isEmpty ? kAfterColor : Colors.deepOrange, size: 20),
             const SizedBox(width: 6),
-            const Text('KẾT LUẬN', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
+            const Text('Kết luận', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
           ]),
           const SizedBox(height: 4),
           Text(
               regs.isEmpty
                   ? 'Kết luận: không chỉ số nào bản tối ưu kém hơn bản chưa tối ưu (vượt ngưỡng nhiễu).'
-                  : '⚠ Có ${regs.length} chỉ số bản tối ưu kém hơn quá ngưỡng nhiễu (xem từng thẻ).',
+                  : 'Có ${regs.length} chỉ số bản tối ưu kém hơn quá ngưỡng nhiễu (xem từng thẻ).',
               style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600)),
           const SizedBox(height: 6),
           for (final p in ps)
