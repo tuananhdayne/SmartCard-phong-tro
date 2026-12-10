@@ -78,12 +78,13 @@ class _MaChungBannerState extends State<MaChungBanner> {
               : _st == null
                   ? const Text('Đang tải mã chung...')
                   : Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-                      Row(children: [
+                      // Wrap (không phải Row): màn hẹp + nút "Đặt mã" bên phải => "CHƯA ĐẶT" tràn 21px
+                      Wrap(crossAxisAlignment: WrapCrossAlignment.center, children: [
                         const Text('Mã chung nhà trọ: ', style: TextStyle(fontWeight: FontWeight.w600)),
                         if (!daCo)
                           const Text('CHƯA ĐẶT', style: TextStyle(color: Colors.red, fontWeight: FontWeight.bold))
                         else if (ma == null)
-                          const Flexible(child: Text('(đặt từ bản cũ – đổi lại 1 lần để xem được)', style: TextStyle(color: Colors.grey)))
+                          const Text('(đặt từ bản cũ – đổi lại 1 lần để xem được)', style: TextStyle(color: Colors.grey))
                         else
                           Text(_hien ? ma : '•' * ma.length,
                               style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold, letterSpacing: 3)),

@@ -102,7 +102,13 @@ class KioskChipInfo {
     }
   }
 
-  /// Tách chuỗi lưu trên chip (Họ tên | Ngày sinh | Ngày ĐK | Hạn SD | Phòng).
+  /// Nhãn theo đúng thứ tự backend ghi lên chip (SmartCardService: goc|cccd|sdt|khu|que|tu).
+  static const List<String> chipFieldLabels = [
+    'Họ tên', 'Ngày sinh', 'Ngày đăng ký', 'Hạn sử dụng', 'Phòng',
+    'Số CCCD', 'Số điện thoại', 'Khu trọ', 'Quê quán', 'Tủ bưu kiện',
+  ];
+
+  /// Tách chuỗi lưu trên chip (Họ tên | Ngày sinh | Ngày ĐK | Hạn SD | Phòng | CCCD | SĐT | Khu | Quê | Tủ).
   List<String> get chipInfoParts =>
       chipInfo.isEmpty ? const [] : chipInfo.split('|').map((e) => e.trim()).toList();
 }

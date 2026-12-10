@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'package:qlpt_frontend/Source/scr/widgets/TopToast.dart';
 // Đường dẫn: lib/Source/scr/HomePage/landlady/Dashboard_Properti_Screen.dart
 
 import 'package:flutter/material.dart';
@@ -93,7 +94,7 @@ class _DashboardPropertiScreenState extends State<DashboardPropertiScreen> {
 
   void _showSnackBar(String message, Color color) {
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message), backgroundColor: color));
+    TopToast.show(context, message, color); // nằm trên dialog/bottom sheet, không bị che
   }
 
   // =========================================================================
@@ -470,6 +471,7 @@ class _DashboardPropertiScreenState extends State<DashboardPropertiScreen> {
     return Scaffold(
       backgroundColor: Colors.grey[100],
       floatingActionButton: FloatingActionButton.extended(
+        heroTag: 'add-property',
         backgroundColor: Colors.blueAccent,
         icon: const Icon(Icons.add_home, color: Colors.white),
         label: const Text("Thêm Khu Trọ", style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),

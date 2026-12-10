@@ -103,11 +103,16 @@ class ResidentCardView extends StatelessWidget {
             ),
             Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
               Expanded(
-                child: Text(_groupUid(c.cardUid),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontFamily: 'monospace', letterSpacing: 1.5, color: Colors.white70, fontSize: 12)),
+                // UID là định danh thẻ: thu nhỏ cho vừa thay vì cắt "…" mất mấy ký tự cuối
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: Text(_groupUid(c.cardUid),
+                      maxLines: 1,
+                      style: const TextStyle(fontFamily: 'monospace', letterSpacing: 1.5, color: Colors.white70, fontSize: 12)),
+                ),
               ),
+              const SizedBox(width: 8),
               Column(crossAxisAlignment: CrossAxisAlignment.end, mainAxisSize: MainAxisSize.min, children: [
                 const Text('Số dư', style: TextStyle(fontSize: 11, color: Colors.white70)),
                 Text(
@@ -116,8 +121,11 @@ class ResidentCardView extends StatelessWidget {
                         : chip?.balance != null
                             ? CardDialogs.vnd(chip!.balance)
                             : CardDialogs.balance(c.lastKnownBalance, c.inReader),
+                    // Cỡ lớn CHỈ khi hiện số tiền. Trước: thẻ đang cắm nhưng chưa có số dư => câu
+                    // "Cắm thẻ vào cây để xem" cỡ 20 chiếm hết hàng, số UID bị cắt "0119 60…".
                     style: TextStyle(
-                        fontSize: !an && (chip?.balance != null || c.inReader) ? 20 : 12, fontWeight: FontWeight.bold)),
+                        fontSize: !an && (chip?.balance != null || (c.inReader && c.lastKnownBalance != null)) ? 20 : 12,
+                        fontWeight: FontWeight.bold)),
               ]),
             ]),
           ]),

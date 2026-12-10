@@ -110,7 +110,8 @@ Cài đặt tablet: `stay_on_while_plugged_in` đã trả về giá trị gốc 
 | D6 | Thấp | 2/3 lớp xác minh "quên PIN" (CCCD, ngày sinh) là dữ liệu tài khoản tự sửa được | Khóa 2 trường này sau khi cấp thẻ, hoặc dùng OTP |
 | D7 | Thấp | Trả phòng không tự thu hồi thẻ (đã chặn thẻ cũ dùng hóa đơn người mới ở `57c7566`; cổng vẫn từ chối thẻ không còn hợp đồng) | Thu hồi thẻ khi trả phòng |
 | D8 | — | E2E thẻ: **14 bước còn kỳ vọng theo thiết kế cũ**, trái với thay đổi có chủ đích sau này: nạp tiền chỉ cần OTP (không cần PIN); máy quẹt không nạp tiền (chỉ chủ trọ); chủ trọ khóa thẻ không cần PIN người thuê; `ITEM_BORROW/RETURN` không còn là chức năng máy quẹt; ảnh bản đầy đủ… | Cập nhật kịch bản E2E theo thiết kế hiện tại |
-| D9 | Thấp | Thông báo nhỏ trong dialog "Thêm khách" hiện dưới lớp nền mờ (vẫn đọc được) | Hiện lỗi ngay trong dialog |
+| ~~D9~~ | Thấp | ~~Thông báo nhỏ trong dialog "Thêm khách" hiện dưới lớp nền mờ~~ | ✅ `8f20674` (TopToast dùng chung, hiện trên dialog) |
+| D10 | TB | Kiosk Flutter vẫn có nút **Mượn / Trả Vật Dụng**: gõ tên tự do → chỉ ghi `card_access_logs` (ITEM_BORROW, note = chữ gõ), **không tạo `item_loans`**, không kiểm tra đồ có tồn tại / còn không. Màn chủ trọ lại ghi "người thuê chọn đồ trong danh sách" | Bỏ 2 nút khỏi kiosk (đúng D8) hoặc cho chọn từ danh sách `shared_items` và gọi luồng mượn thật |
 
 ## 5. Lỗi ghi nhận ở lần chạy trước (09/12)
 
@@ -122,3 +123,33 @@ Cài đặt tablet: `stay_on_while_plugged_in` đã trả về giá trị gốc 
 | R4 | E2E chèn tài khoản bằng SQL không có chữ ký số → bị khóa | ✅ `e00de17` (test ký bằng khóa ký dữ liệu của server) |
 | R5 | `LoginController` nuốt exception, không log | ✅ `2336016` |
 | R6 | README chưa có lệnh E2E | ✅ |
+
+## 6. Thử trên điện thoại Oppo PKB110 (10/12, màn 1256×2760, hẹp hơn tablet)
+
+Cách thử: `flutter run` qua USB (`adb reverse tcp:8080`), backend + Card Bridge chạy trên máy tính; lượt quẹt ở kiosk
+được mô phỏng bằng script ký HMAC giống nút "QUÉT THẺ" của phần mềm đầu đọc (`POST /api/card-gateway/tap`).
+
+**Đã chạy đúng:** đăng nhập chủ trọ / người thuê; chốt số điện nước kèm ảnh, lịch sử hóa đơn; **Thu Tiền Mặt**;
+sửa khách, lịch sử khách; cấp thẻ mới qua bridge; **khóa / mở khóa thẻ**; tạo và xóa dữ liệu demo (khu thật giữ nguyên);
+người thuê xem hóa đơn, mở QR VietQR (không trả thật), Thẻ của tôi; kiosk: sai PIN báo còn 4 lần, đúng PIN hiện dữ liệu
+giải mã từ chip, **Vào Cổng** → "Mời vào"; kiosk báo lỗi dễ hiểu khi tắt backend.
+
+**Lỗi tìm được và đã sửa (nhánh `fix/thu-tren-oppo`):**
+
+| Commit | Lỗi |
+|---|---|
+| `61ea6d2` | Đăng nhập lại báo "Không thể kết nối máy chủ: Format…sai khóa" (cache mã hóa bằng khóa phiên cũ) |
+| `0be8414`, `742af63` | Ảnh công tơ PNG/JPEG thật bị từ chối vì app gửi `application/octet-stream` |
+| `e6976f5` | Dialog chốt số đóng trước khi gửi → lỗi server làm mất số đã nhập và ảnh |
+| `8f20674` | Thông báo lỗi bị che sau dialog (D9) |
+| `25465db`, `23df364` | Chi tiết chi phí (chủ trọ và người thuê) không cộng ra đúng tổng – thiếu dòng tiền phòng |
+| `fcb863c`, `c4b50c4`, `4342c95`, `9beb2f2` | Tràn chữ / bẻ dòng giữa số trên màn hẹp (tổng tháng, mã chung, cấp thẻ, UID thẻ) |
+| `6a63281`, `116b637` | Lỗi debug: trùng heroTag, ListTile ink splash |
+| `248fae8` | Kiosk hiện lỗi thô "ClientConnection closed before full header" |
+| `75dd9c4` | Kiosk: dữ liệu chip là chuỗi nối bằng "•" không nhãn → bảng nhãn – giá trị (góp ý của người dùng) |
+| `2787659` | Thu tiền mặt không ghi `paid_amount` (khác luồng chuyển khoản / ví thẻ) |
+
+**Chưa thử:** thanh toán thật (VietQR / ví thẻ ở kiosk), tủ bưu kiện, thu hồi thẻ (không đảo ngược được),
+đầu đọc thẻ thật. Mượn đồ ở kiosk: xem D10.
+
+Kiểm thử tự động sau các sửa: backend 112 test, 0 lỗi (1 E2E bỏ qua mặc định).

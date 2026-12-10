@@ -529,6 +529,7 @@ public class ServiceRoomService {
         }
 
         invoice.setStatus(Enum.InvoiceStatus.PAID);
+        invoice.setPaidAmount(invoice.getTotalAmount()); // như luồng chuyển khoản / ví thẻ – trước đây để null
         invoice.setUpdatedAt(LocalDateTime.now());
         invoiceRepository.save(invoice);
 

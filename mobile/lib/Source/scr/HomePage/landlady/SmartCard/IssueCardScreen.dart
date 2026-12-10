@@ -188,8 +188,10 @@ class _IssueCardScreenState extends State<IssueCardScreen> {
               TextButton(onPressed: () => setState(() => _sel = null), child: const Text('Đổi phòng')),
             ]),
             const Divider(),
-            Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Container(
+            // Điện thoại hẹp: ảnh 96 + nhãn 105 chừa cột giá trị quá hẹp => "15/01/200|6", CCCD bẻ đôi.
+            // Dưới 560dp đặt ảnh lên trên, bảng dữ liệu dùng hết chiều ngang.
+            LayoutBuilder(builder: (context, box) {
+              final photoBox = Container(
                 width: 96,
                 height: 120,
                 decoration: BoxDecoration(color: Colors.grey.shade200, borderRadius: BorderRadius.circular(10)),
@@ -202,10 +204,8 @@ class _IssueCardScreenState extends State<IssueCardScreen> {
                     return Image.memory(s.data!, fit: BoxFit.cover);
                   },
                 ),
-              ),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              );
+              final rows = Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   row('Họ tên', c.fullName, missing: c.missing.contains('Họ tên')),
                   row('Ngày sinh', CardDialogs.date(c.dateOfBirth), missing: c.dateOfBirth == null),
                   row('Số CCCD', _co(c.identityNumber)),
@@ -225,9 +225,20 @@ class _IssueCardScreenState extends State<IssueCardScreen> {
                     ),
                   ),
                   row('Ảnh chân dung', c.hasPhoto ? 'Có' : null, missing: !c.hasPhoto),
-                ]),
-              ),
-            ]),
+                ]);
+              if (box.maxWidth < 560) {
+                return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                  Center(child: photoBox),
+                  const SizedBox(height: 12),
+                  rows,
+                ]);
+              }
+              return Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                photoBox,
+                const SizedBox(width: 14),
+                Expanded(child: rows),
+              ]);
+            }),
           ]),
         ),
       ),

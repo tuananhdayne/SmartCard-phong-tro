@@ -83,7 +83,13 @@ class _CardQuetScreenState extends State<CardQuetScreen> {
       // 1–2 lần lỗi: bỏ qua (mạng chập chờn). Lỗi liên tục: báo trên màn chờ thay vì đứng chờ im lặng mãi.
       _pollFails++;
       if (_pollFails >= 3 && mounted) {
-        setState(() => _pollError = e.toString().replaceAll('Exception: ', ''));
+        // Lỗi mạng (server tắt, sai IP) => câu dễ hiểu; lỗi từ server (sai chữ ký, thiếu khóa…) giữ nguyên lý do
+        final raw = e.toString();
+        final mang = e is TimeoutException || raw.contains('SocketException') || raw.contains('ClientException') ||
+            raw.contains('Connection refused') || raw.contains('Connection closed');
+        setState(() => _pollError = mang
+            ? 'Kiểm tra máy chủ đã bật và điện thoại cùng mạng với máy chủ.'
+            : raw.replaceAll('Exception: ', ''));
       }
     } finally {
       _polling = false;
@@ -537,6 +543,13 @@ class _CardQuetScreenState extends State<CardQuetScreen> {
     );
   }
 
+  /// "2027-12-10" -> "10/12/2027" (cùng kiểu với bảng dữ liệu chip bên dưới).
+  static String _ngayVN(String? iso) {
+    if (iso == null || iso.isEmpty) return '---';
+    final m = RegExp(r'^(\d{4})-(\d{2})-(\d{2})').firstMatch(iso);
+    return m == null ? iso : '${m[3]}/${m[2]}/${m[1]}';
+  }
+
   // Màn hình 3: Hiển thị thông tin giải mã từ chip + Bảng điều khiển thao tác
   Widget _buildVerifiedDashboard() {
     final info = _chipInfo!;
@@ -593,7 +606,7 @@ class _CardQuetScreenState extends State<CardQuetScreen> {
                           style: const TextStyle(color: Colors.white70, fontSize: 12),
                         ),
                         Text(
-                          'Hạn thẻ: ${info.expiryDate ?? '---'}',
+                          'Hạn thẻ: ${_ngayVN(info.expiryDate)}',
                           style: const TextStyle(color: Colors.white70, fontSize: 12),
                         ),
                       ],
@@ -605,11 +618,25 @@ class _CardQuetScreenState extends State<CardQuetScreen> {
                 const Divider(color: Colors.white24, height: 22),
                 const Text('Dữ liệu giải mã AES trên chip:',
                     style: TextStyle(color: Colors.white60, fontSize: 11)),
-                const SizedBox(height: 4),
-                Text(
-                  parts.join('  •  '),
-                  style: const TextStyle(color: Colors.white, fontSize: 13),
-                ),
+                const SizedBox(height: 6),
+                // Trước: nối mọi trường bằng "•" không nhãn (khó biết số nào là CCCD, SĐT, ngày nào là hạn thẻ)
+                // và thừa "•" ở cuối khi trường tủ rỗng. Nay: bảng nhãn – giá trị, bỏ trường rỗng.
+                for (var i = 0; i < parts.length; i++)
+                  if (parts[i].isNotEmpty)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 3),
+                      child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        SizedBox(
+                          width: 104,
+                          child: Text(i < KioskChipInfo.chipFieldLabels.length ? KioskChipInfo.chipFieldLabels[i] : 'Khác',
+                              style: const TextStyle(color: Colors.white60, fontSize: 13)),
+                        ),
+                        Expanded(
+                          child: Text(parts[i],
+                              style: const TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.w600)),
+                        ),
+                      ]),
+                    ),
               ],
               const Divider(color: Colors.white24, height: 22),
               Row(

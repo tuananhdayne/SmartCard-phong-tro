@@ -411,6 +411,21 @@ class _UserScreenState extends State<UserScreen> {
                                   child: Column(
                                     crossAxisAlignment: CrossAxisAlignment.start,
                                     children: [
+                                      // Trước không có dòng tiền phòng: các khoản cộng lại 445.000 trong khi tổng 3.945.000.
+                                      // Server không trả riêng tiền phòng => phần còn lại của tổng hóa đơn.
+                                      Builder(builder: (_) {
+                                        final listed = inv.electricTotal + inv.waterTotal +
+                                            inv.extraServices.fold<double>(0, (t, s) => t + s.appliedPrice);
+                                        final rest = inv.totalAmount - listed;
+                                        if (rest <= 0.5) return const SizedBox.shrink();
+                                        return Padding(
+                                          padding: const EdgeInsets.only(bottom: 8),
+                                          child: Row(children: [
+                                            const Expanded(child: Text("🏠 Tiền phòng & phí khác:", style: TextStyle(fontWeight: FontWeight.bold))),
+                                            Text(formatCurrency.format(rest), style: const TextStyle(fontWeight: FontWeight.bold)),
+                                          ]),
+                                        );
+                                      }),
                                       const Text("CHỈ SỐ TIÊU THỤ", style: TextStyle(fontWeight: FontWeight.bold, color: Colors.grey)),
                                       const SizedBox(height: 8),
                                       Row(
