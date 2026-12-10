@@ -508,7 +508,8 @@ DELETE FROM users             WHERE email LIKE '%@e2e.test';
         String p2 = call("POST", "/api/landlady/cards/" + cardId[1] + "/read", ll, Map.of("pin", "2703", "includeImage", true)).get("photoBase64").asText();
         check("  thẻ 2 vẫn giữ nguyên ảnh cũ (không bị ảnh hưởng)", p2.equals(chipPhotos[1]));
         Res srvPhoto = call("GET", "/api/landlady/cards/" + cardId[0] + "/photo", ll, null);
-        check("  ảnh bản đầy đủ trên server cũng đã cập nhật", srvPhoto.status() == 200);
+        // Thiết kế hiện tại: chủ trọ không xem ảnh người thuê qua server – chỉ thấy khi đọc chip bằng PIN người thuê
+        check("  chủ trọ KHÔNG tải ảnh qua server (chỉ đọc chip + PIN)", srvPhoto.status() == 404, srvPhoto.raw());
         Res tPhoto = call("GET", "/api/tenant/card/photo", tenant[1], null);
         check("Người thuê 2 xem ảnh thẻ của mình", tPhoto.status() == 200);
         Res tCard = call("GET", "/api/tenant/card", tenant[1], null);
@@ -626,14 +627,11 @@ DELETE FROM users             WHERE email LIKE '%@e2e.test';
         String wrong = code1.equals("000000") ? "111111" : "000000";
         Res cw = call("POST", base + "/credit", ll, Map.of("pin", "2703", "amount", 5000, "requestId", req1, "otp", wrong));
         check("Sai OTP => chặn", cw.status() == 400, cw.raw());
-        Res cNoPin = call("POST", base + "/credit", ll, Map.of("amount", 5000, "requestId", req1, "otp", code1));
-        check("Nạp đúng OTP nhưng KHÔNG có PIN thẻ => chặn", cNoPin.status() == 400, cNoPin.raw());
-        Res cBadPin = call("POST", base + "/credit", ll, Map.of("pin", "0000", "amount", 5000, "requestId", req1, "otp", code1));
-        check("Nạp đúng OTP nhưng SAI PIN => CHIP từ chối, còn 4 lần", cBadPin.status() == 422 && cBadPin.get("pinTriesRemaining").asInt() == 4, cBadPin.raw());
-        Res cAmt = call("POST", base + "/credit", ll, Map.of("pin", "2703", "amount", 9000, "requestId", req1, "otp", code1));
+        // Thiết kế hiện tại: nạp tiền chỉ cần OTP của người thuê (chủ trọ không biết PIN thẻ) – không còn bước PIN.
+        Res cAmt = call("POST", base + "/credit", ll, Map.of("amount", 9000, "requestId", req1, "otp", code1));
         check("Đổi số tiền (9.000) với mã của 5.000 => chặn", cAmt.status() == 400, cAmt.raw());
-        Res c1 = call("POST", base + "/credit", ll, Map.of("pin", "2703", "amount", 5000, "requestId", req1, "otp", code1, "description", "E2E nap"));
-        check("Nạp 5.000 với đúng OTP", c1.status() == 200 && c1.get("balance").asInt() == 5000, c1.raw());
+        Res c1 = call("POST", base + "/credit", ll, Map.of("amount", 5000, "requestId", req1, "otp", code1, "description", "E2E nap"));
+        check("Nạp 5.000 với đúng OTP (không cần PIN thẻ)", c1.status() == 200 && c1.get("balance").asInt() == 5000, c1.raw());
         check("  biên lai do chip ký hợp lệ (macValid)", c1.get("macValid").asBoolean());
         Res cReuse = call("POST", base + "/credit", ll, Map.of("pin", "2703", "amount", 5000, "requestId", req1, "otp", code1));
         check("Dùng lại OTP đã dùng => chặn", cReuse.status() == 400, cReuse.raw());
@@ -687,9 +685,12 @@ DELETE FROM users             WHERE email LIKE '%@e2e.test';
         Res d4Ok = term("POST", "/wallet/execute", Map.of("cardUid", uid[2], "type", "DEBIT", "amount", 300, "requestId", d4.get("requestId").asText(), "pin", "2703"));
         check("  chỉ nhập lại PIN => trừ 300, còn 3.500", d4Ok.status() == 200 && d4Ok.get("balance").asInt() == 3500 && d4Ok.get("macValid").asBoolean(), d4Ok.raw());
         Thread.sleep(15500); // chống spam OTP 15 giây/thẻ
+        // Máy quẹt không nạp tiền; nạp ở phía chủ trọ luôn cần OTP dù người thuê tắt OTP thanh toán
         Res cNoOtp2 = term("POST", "/wallet/otp", Map.of("cardUid", uid[2], "type", "CREDIT", "amount", 100));
-        check("  tắt OTP thanh toán nhưng NẠP TIỀN vẫn luôn cần OTP", cNoOtp2.status() == 200 && cNoOtp2.get("otpRequired").asBoolean(), cNoOtp2.raw());
-        call("DELETE", "/api/tenant/card/otp/" + cNoOtp2.get("requestId").asText(), tenant[2], null);
+        check("  máy quẹt KHÔNG nạp tiền", cNoOtp2.status() == 400, cNoOtp2.raw());
+        Res llOtp = call("POST", base + "/wallet/otp", ll, Map.of("type", "CREDIT", "amount", 100));
+        check("  tắt OTP thanh toán nhưng chủ trọ NẠP vẫn cần OTP", llOtp.status() == 200 && !llOtp.get("requestId").asText("").isEmpty(), llOtp.raw());
+        if (llOtp.status() == 200) call("DELETE", "/api/tenant/card/otp/" + llOtp.get("requestId").asText(), tenant[2], null);
         Res on = call("PUT", "/api/tenant/card/settings", tenant[2], Map.of("paymentOtpRequired", true));
         check("Người thuê bật lại OTP thanh toán", on.status() == 200 && on.get("paymentOtpRequired").asBoolean(), on.raw());
         Res txs = call("GET", "/api/tenant/card/transactions", tenant[2], null);
@@ -737,13 +738,10 @@ DELETE FROM users             WHERE email LIKE '%@e2e.test';
 
         // ---------------------------------------------------------------------------------
         sec("7. TRẠNG THÁI THẺ & HỢP ĐỒNG");
-        Res stNo = call("PUT", base + "/status", ll, Map.of("status", "LOCKED"));
-        check("Chủ trọ khóa thẻ KHÔNG có PIN người thuê => chặn", stNo.status() == 400, stNo.raw());
-        Res stBad = call("PUT", base + "/status", ll, Map.of("status", "LOCKED", "pin", "0000"));
-        check("  sai PIN người thuê => chặn, thẻ vẫn ACTIVE", stBad.status() == 422
-                && "ACTIVE".equals(psql("select status from smart_cards where id=" + cardId[2])), stBad.raw());
-        Res stOk = call("PUT", base + "/status", ll, Map.of("status", "LOCKED", "pin", "2703"));
-        check("  người thuê nhập PIN => khóa thẻ", stOk.status() == 200 && "LOCKED".equals(stOk.get("status").asText()), stOk.raw());
+        // Thiết kế hiện tại: khóa / mở khóa là quyền của chủ trọ, không cần PIN người thuê
+        Res stOk = call("PUT", base + "/status", ll, Map.of("status", "LOCKED"));
+        check("Chủ trọ khóa thẻ (không cần PIN người thuê)", stOk.status() == 200 && "LOCKED".equals(stOk.get("status").asText()), stOk.raw());
+        check("  DB ghi LOCKED", "LOCKED".equals(psql("select status from smart_cards where id=" + cardId[2])));
         Res lSw = term("POST", "/access", Map.of("cardUid", uid[2], "pin", "2703", "action", "GATE_OPEN"));
         check("Thẻ LOCKED => không mở cổng", lSw.status() >= 400 || !lSw.get("granted").asBoolean(true), lSw.raw());
         Res lOtp = call("POST", base + "/wallet/otp", ll, Map.of("type", "CREDIT", "amount", 100));
@@ -871,8 +869,10 @@ DELETE FROM users             WHERE email LIKE '%@e2e.test';
         check("Cho thẻ vào máy => nhận ra chủ thẻ", ins.status() == 200 && "Nguoi Thue Moi".equals(ins.get("holderName").asText())
                 && ins.get("pinTriesRemaining").asInt() == 5, ins.raw());
         Res rdr1 = send(terminalReq("GET", "/reader", null, sec));
-        check("Máy quẹt dò đầu đọc => thấy thẻ vừa cắm + chủ thẻ", rdr1.status() == 200 && rdr1.get("cardPresent").asBoolean()
-                && autoUid.equals(rdr1.get("cardUid").asText()) && "Nguoi Thue Moi".equals(rdr1.get("holderName").asText()), rdr1.raw());
+        check("Máy quẹt dò đầu đọc => thấy thẻ vừa cắm", rdr1.status() == 200 && rdr1.get("cardPresent").asBoolean()
+                && autoUid.equals(rdr1.get("cardUid").asText()), rdr1.raw());
+        // Trước khi nhập PIN, máy quẹt chỉ thấy dữ liệu của thẻ – họ tên nằm mã hóa trong chip
+        check("  chưa nhập PIN => KHÔNG lộ họ tên chủ thẻ", rdr1.get("holderName").isMissingNode(), rdr1.raw());
         long seq1 = rdr1.get("insertSeq").asLong();
         Res ej = send(terminalReq("POST", "/eject", new HashMap<>(), sec));
         Res rdr2 = send(terminalReq("GET", "/reader", null, sec));
@@ -892,28 +892,33 @@ DELETE FROM users             WHERE email LIKE '%@e2e.test';
         check("Nhập đúng PIN => đọc thông tin giải mã từ chip", lg.status() == 200
                 && lg.get("chipInfo").asText().startsWith("Nguoi Thue Moi|15/07/1998|"), lg.raw());
         check("  có ảnh từ chip + số dư 0", !lg.get("imageBase64").asText("").isEmpty() && lg.get("balance").asInt() == 0);
-        for (String act : List.of("GATE_OPEN", "ITEM_BORROW", "ITEM_RETURN")) {
-            Res a = send(terminalReq("POST", "/access", Map.of("cardUid", autoUid, "pin", "2703", "action", act, "note", "E2E " + act), sec));
-            check("Máy quẹt: " + act + " (PIN + chip ký RSA)", a.status() == 200 && a.get("granted").asBoolean(), a.raw());
+        Res aGate = send(terminalReq("POST", "/access", Map.of("cardUid", autoUid, "pin", "2703", "action", "GATE_OPEN", "note", "E2E GATE_OPEN"), sec));
+        check("Máy quẹt: GATE_OPEN (PIN + chip ký RSA)", aGate.status() == 200 && aGate.get("granted").asBoolean(), aGate.raw());
+        // Mượn / trả đồ không còn đi qua /access (có luồng riêng chọn đồ trong danh sách shared_items)
+        for (String act : List.of("ITEM_BORROW", "ITEM_RETURN")) {
+            Res a = send(terminalReq("POST", "/access", Map.of("cardUid", autoUid, "pin", "2703", "action", act), sec));
+            check("  " + act + " qua /access => từ chối", a.status() == 400, a.raw());
         }
-        check("  nhật ký ghi đúng máy quẹt E2E-MAY-QUET", psql("select count(*) from card_access_logs where card_id=" + autoId
-                + " and device_id='E2E-MAY-QUET'").equals("3"));
+        // device_id = mã cây đã ký request (X-Gateway-Id, khóa riêng từng cây) – terminalReq ký là MAY-QUET-01
+        String nk = psql("select count(*) filter (where action='GATE_OPEN' and granted)||'/'||count(*) filter (where action like 'ITEM%' and granted)"
+                + " from card_access_logs where card_id=" + autoId + " and device_id='MAY-QUET-01'");
+        check("  nhật ký ghi đúng mã máy quẹt MAY-QUET-01 (1 lần mở cổng, 0 mượn/trả)", nk.equals("1/0"), nk);
         Res aBadPin = send(terminalReq("POST", "/access", Map.of("cardUid", autoUid, "pin", "1111", "action", "GATE_OPEN"), sec));
         check("Sai PIN khi mở cổng => không mở", aBadPin.status() >= 400 || !aBadPin.get("granted").asBoolean(true), aBadPin.raw());
         Res aBadAct = send(terminalReq("POST", "/access", Map.of("cardUid", autoUid, "pin", "2703", "action", "HACK"), sec));
         check("Chức năng lạ => từ chối", aBadAct.status() == 400, aBadAct.raw());
-        Res mo = send(terminalReq("POST", "/wallet/otp", Map.of("cardUid", autoUid, "type", "CREDIT", "amount", 3000), sec));
-        check("Nạp tiền: server gửi OTP lớp 2", mo.status() == 200, mo.raw());
+        // Máy quẹt không nạp tiền – chỉ chủ trọ nạp (OTP của người thuê, không cần PIN)
+        Res mTerm = send(terminalReq("POST", "/wallet/otp", Map.of("cardUid", autoUid, "type", "CREDIT", "amount", 3000), sec));
+        check("Máy quẹt KHÔNG nạp tiền", mTerm.status() == 400, mTerm.raw());
+        String autoBase = "/api/landlady/cards/" + autoId;
+        Res mo = call("POST", autoBase + "/wallet/otp", ll, Map.of("type", "CREDIT", "amount", 3000));
+        check("Chủ trọ nạp tiền: server gửi OTP về app người thuê", mo.status() == 200, mo.raw());
         String mReq = mo.get("requestId").asText(), mCode = tenantOtp(tenant[0], mReq);
-        Res mBadPin = send(terminalReq("POST", "/wallet/execute", Map.of("cardUid", autoUid, "type", "CREDIT", "amount", 3000,
-                "requestId", mReq, "otp", mCode, "pin", "9999"), sec));
-        check("  đúng OTP + SAI PIN => chip không cộng tiền", mBadPin.status() == 422, mBadPin.raw());
-        Res mBadOtp = send(terminalReq("POST", "/wallet/execute", Map.of("cardUid", autoUid, "type", "CREDIT", "amount", 3000,
-                "requestId", mReq, "otp", mCode.equals("000000") ? "111111" : "000000", "pin", "2703"), sec));
-        check("  đúng PIN + SAI OTP => server chặn", mBadOtp.status() == 400, mBadOtp.raw());
-        Res mOk = send(terminalReq("POST", "/wallet/execute", Map.of("cardUid", autoUid, "type", "CREDIT", "amount", 3000,
-                "requestId", mReq, "otp", mCode, "pin", "2703"), sec));
-        check("  đúng PIN + đúng OTP => chip nạp 3.000, biên lai hợp lệ", mOk.status() == 200 && mOk.get("balance").asInt() == 3000
+        Res mBadOtp = call("POST", autoBase + "/credit", ll, Map.of("amount", 3000, "requestId", mReq,
+                "otp", mCode.equals("000000") ? "111111" : "000000"));
+        check("  SAI OTP => server chặn", mBadOtp.status() == 400, mBadOtp.raw());
+        Res mOk = call("POST", autoBase + "/credit", ll, Map.of("amount", 3000, "requestId", mReq, "otp", mCode));
+        check("  đúng OTP => chip nạp 3.000, biên lai hợp lệ", mOk.status() == 200 && mOk.get("balance").asInt() == 3000
                 && mOk.get("macValid").asBoolean(), mOk.raw());
         Thread.sleep(15500);
         Res po = send(terminalReq("POST", "/wallet/otp", Map.of("cardUid", autoUid, "type", "DEBIT", "amount", 1200), sec));
