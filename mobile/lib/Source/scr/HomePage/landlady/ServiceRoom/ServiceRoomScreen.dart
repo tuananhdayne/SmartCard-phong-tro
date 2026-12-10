@@ -898,8 +898,8 @@ class _ServiceRoomScreenState extends State<ServiceRoomScreen> {
                       return;
                     }
 
-                    Navigator.pop(ctx);
-
+                    // KHÔNG đóng dialog trước khi gửi: server từ chối (trùng kỳ, chỉ số lùi, ảnh lỗi…) thì người dùng
+                    // mất hết số đã nhập + ảnh. Chỉ đóng khi lưu thành công.
                     try {
                       RecordUtilityRequest req = RecordUtilityRequest(
                         billingCycle: cycleController.text.trim(),
@@ -918,6 +918,7 @@ class _ServiceRoomScreenState extends State<ServiceRoomScreen> {
                       UtilityReadingResponse res =
                           await _withLoading(() => ServiceRoomAPI.recordUtility(roomId, req, selectedImage!));
 
+                      if (ctx.mounted) Navigator.pop(ctx);
                       _showSnackBar("Đã lưu Hóa Đơn! Tổng cộng: ${formatCurrency.format(res.grandTotal)}", Colors.green);
                       refreshBottomSheet();
                     } catch (e) {
