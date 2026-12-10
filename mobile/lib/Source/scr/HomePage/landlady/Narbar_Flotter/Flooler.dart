@@ -30,7 +30,7 @@ class Footer extends StatelessWidget {
         ),
         BottomNavigationBarItem(
           icon: Icon(Icons.people_alt),
-          label: 'Người dùng',
+          label: 'Khách',
         ),
         BottomNavigationBarItem(
           icon: Icon(Icons.credit_card),

@@ -842,26 +842,12 @@ class _ManageUserScreenState extends State<ManageUserScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: Colors.grey[100],
-      // ================= THÊM APPBAR =================
-      appBar: AppBar(
-        title: const Text("Quản lý Khách thuê", style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
-        backgroundColor: Colors.white,
-        foregroundColor: Colors.black87,
-        elevation: 1,
-        actions: [
-          IconButton(
-            tooltip: "Đăng xuất",
-            icon: const Icon(Icons.logout, color: Colors.redAccent),
-            onPressed: _handleLogout,
-          ),
-        ],
-      ),
-      // ===============================================
+      // AppBar riêng ("Quản lý Khách thuê" + nút đăng xuất đỏ) bỏ: trùng tiêu đề tab, đăng xuất nằm ở tab Cài đặt.
       floatingActionButton: FloatingActionButton.extended(
         heroTag: 'add-user',
         backgroundColor: Colors.blueAccent,
         icon: const Icon(Icons.person_add, color: Colors.white),
-        label: const Text("Thêm User", style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+        label: const Text("Thêm khách", style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
         onPressed: () => _showUserDialog(),
       ),
       body: Column(

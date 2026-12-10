@@ -22,11 +22,11 @@ class _LandladyScreenState extends State<LandladyScreen> {
   int _selectedIndex = 0;
 
   final List<String> _titles = const [
-    "Danh sách Nhà Trọ",
-    "Quản Lý Dịch Vụ",
-    "Quản Lý Người Dùng",
-    "Thẻ Thông Minh",
-    "Cài Đặt Hệ Thống"
+    "Nhà trọ",
+    "Dịch vụ & hóa đơn",
+    "Khách thuê",
+    "Thẻ thông minh",
+    "Cài đặt"
   ];
 
   // Khởi tạo 1 lần duy nhất trong initState để không bị tạo mới lại khi build()
@@ -51,38 +51,42 @@ class _LandladyScreenState extends State<LandladyScreen> {
     });
   }
 
+  // Trước: icon bánh răng to giữa màn + nút "Đăng xuất" đỏ đặc (nút nổi bật nhất app lại là đăng xuất).
+  // Nay: danh sách cài đặt thường thấy; đăng xuất là dòng chữ đỏ ở cuối.
   Widget _buildSettingsTab() {
-    return Center(
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          const Icon(Icons.settings, size: 80, color: Colors.grey),
-          const SizedBox(height: 30),
-          OutlinedButton.icon(
-            onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const PerfLabScreen())),
-            icon: const Icon(Icons.speed),
-            label: const Text("Hiệu năng & Demo"),
-            style: OutlinedButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12)),
+    return ListView(
+      padding: const EdgeInsets.symmetric(vertical: 12),
+      children: [
+        const ListTile(
+          leading: CircleAvatar(
+            backgroundColor: Color(0x1A448AFF),
+            child: Icon(Icons.person_outline, color: Colors.blueAccent),
           ),
-          const SizedBox(height: 16),
-          ElevatedButton.icon(
-            onPressed: () async {
-              await Security.logout();
-              if (!mounted) return;
-              Navigator.pushReplacement(
-                context,
-                MaterialPageRoute(builder: (context) => const LoginScreen()),
-              );
-            },
-            icon: const Icon(Icons.logout, color: Colors.white),
-            label: const Text("Đăng xuất", style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
-            style: ElevatedButton.styleFrom(
-              backgroundColor: Colors.redAccent,
-              padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
-            ),
-          )
-        ],
-      ),
+          title: Text('Tài khoản chủ trọ', style: TextStyle(fontWeight: FontWeight.w600)),
+          subtitle: Text('Quản lý nhà trọ, dịch vụ, khách thuê và thẻ'),
+        ),
+        const Divider(height: 24),
+        ListTile(
+          leading: const Icon(Icons.speed_outlined),
+          title: const Text('Hiệu năng & dữ liệu demo'),
+          subtitle: const Text('Tạo dữ liệu thử, đo tốc độ, bật / tắt tối ưu'),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const PerfLabScreen())),
+        ),
+        const Divider(height: 24),
+        ListTile(
+          leading: const Icon(Icons.logout, color: Colors.red),
+          title: const Text('Đăng xuất', style: TextStyle(color: Colors.red, fontWeight: FontWeight.w600)),
+          onTap: () async {
+            await Security.logout();
+            if (!mounted) return;
+            Navigator.pushReplacement(
+              context,
+              MaterialPageRoute(builder: (context) => const LoginScreen()),
+            );
+          },
+        ),
+      ],
     );
   }
 
