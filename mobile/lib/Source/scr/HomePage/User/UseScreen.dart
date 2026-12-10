@@ -1,5 +1,6 @@
 // Đường dẫn: lib/Source/scr/HomePage/User/UserScreen.dart
 
+import 'package:qlpt_frontend/Source/scr/widgets/Motion.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -644,7 +645,10 @@ class _UserScreenState extends State<UserScreen> {
         elevation: 0,
         centerTitle: true,
       ),
-      body: _currentIndex == 0 ? _buildHomeTab() : (_currentIndex == 1 ? const MyCardScreen() : _buildProfileTab()),
+      body: TabFade(
+        index: _currentIndex,
+        child: _currentIndex == 0 ? _buildHomeTab() : (_currentIndex == 1 ? const MyCardScreen() : _buildProfileTab()),
+      ),
       bottomNavigationBar: BottomNavigationBar(
         currentIndex: _currentIndex,
         selectedItemColor: Colors.green,

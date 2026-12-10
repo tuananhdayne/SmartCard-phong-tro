@@ -1,5 +1,6 @@
 // Đường dẫn: lib/Source/scr/HomePage/landlady/LandladyScreen.dart
 
+import 'package:qlpt_frontend/Source/scr/widgets/Motion.dart';
 import 'package:flutter/material.dart';
 import 'package:qlpt_frontend/Source/perf/PerfLabScreen.dart';
 import 'package:qlpt_frontend/Source/scr/HomePage/landlady/Narbar_Flotter/Flooler.dart';
@@ -95,9 +96,12 @@ class _LandladyScreenState extends State<LandladyScreen> {
     return Scaffold(
       appBar: Navbar(title: _titles[_selectedIndex]),
       // IndexedStack giúp giữ nguyên state và vị trí cuộn của các tab
-      body: IndexedStack(
+      body: TabFade(
         index: _selectedIndex,
-        children: _screens,
+        child: IndexedStack(
+          index: _selectedIndex,
+          children: _screens,
+        ),
       ),
       bottomNavigationBar: Footer(
         currentIndex: _selectedIndex,

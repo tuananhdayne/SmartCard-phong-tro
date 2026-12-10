@@ -1,5 +1,6 @@
 // Đường dẫn: lib/Source/scr/Login/CardQuetScreen.dart
 
+import 'package:qlpt_frontend/Source/scr/widgets/Motion.dart';
 import 'dart:async';
 import 'dart:typed_data';
 import 'package:flutter/material.dart';
@@ -150,7 +151,7 @@ class _CardQuetScreenState extends State<CardQuetScreen> {
         action: action,
         note: note,
       );
-      _toast(res.message, error: !res.granted);
+      if (mounted) ResultFlash.show(context, ok: res.granted, message: res.message); // thấy được từ xa
     } catch (e) {
       _toast(e.toString().replaceFirst('Exception: ', ''), error: true);
     } finally {
@@ -367,9 +368,14 @@ class _CardQuetScreenState extends State<CardQuetScreen> {
                       ],
                     ),
                   ),
-                if (_scanned == null) _buildWaitingReaderStep(),
-                if (_scanned != null && _chipInfo == null) _buildPinInputStep(),
-                if (_chipInfo != null) _buildVerifiedDashboard(),
+                // Chuyển bước mượt (chờ thẻ → PIN → đã xác thực) để người dùng thấy màn đã đổi.
+                StepSwitcher(
+                  child: _scanned == null
+                      ? KeyedSubtree(key: const ValueKey('wait'), child: _buildWaitingReaderStep())
+                      : _chipInfo == null
+                          ? KeyedSubtree(key: const ValueKey('pin'), child: _buildPinInputStep())
+                          : KeyedSubtree(key: const ValueKey('ok'), child: _buildVerifiedDashboard()),
+                ),
               ],
             ),
           ),
