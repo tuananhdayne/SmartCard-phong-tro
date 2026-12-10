@@ -1,4 +1,4 @@
-# Báo cáo chạy thử, kiểm thử và review toàn hệ thống (09–10/12/2026)
+# Báo cáo chạy thử, kiểm thử và review toàn hệ thống (09–11/12/2026)
 
 Môi trường: Ubuntu, JDK 21, Postgres 17 (docker), Card Bridge jCardSim, backend Spring Boot (devtools),
 Flutter 3.50.2 / Dart 3.14.2, app chạy trên **Samsung Galaxy Tab S9 (Android 16, 1600×2560)** qua
@@ -11,11 +11,11 @@ Mỗi lỗi được sửa trong **một commit riêng**, kèm test hoặc thử
 
 | Bộ test | Kết quả |
 |---|---|
-| Backend `./mvnw test` (unit + 18 test tích hợp trên Postgres thật) | ✅ **110/110** (1 bỏ qua = E2E, tắt mặc định) |
+| Backend `./mvnw test` (unit + 18 test tích hợp trên Postgres thật) | ✅ **112/112** (1 bỏ qua = E2E, tắt mặc định) |
 | Java Card `./gradlew test` | ✅ **55/55** |
 | Flutter `flutter analyze` | ✅ 0 lỗi (còn ~150 info/warning có sẵn: `withOpacity` deprecated, tên file…) |
 | Flutter `flutter build apk --debug` | ✅ build được |
-| E2E thẻ `-De2e=true` (cần DB + bridge + backend) | ⚠️ 203 bước PASS, 14 bước FAIL – xem mục 4 |
+| E2E thẻ `-De2e=true` (cần DB + bridge + backend) | ✅ **234/234** bước (11/12, sau khi cập nhật theo thiết kế hiện tại – D8) |
 
 Trước đợt này, **18 test tích hợp `QlptApplicationTests` không chạy được** (đọc thô `${DB_PASSWORD}` từ
 `application.properties` sau khi chuyển secret sang `.env`); số "73/73" trước đây không gồm chúng. Đã sửa (`7213daa`).
@@ -106,10 +106,10 @@ Cài đặt tablet: `stay_on_while_plugged_in` đã trả về giá trị gốc 
 | D2 | TB | Danh mục dịch vụ vẫn **dùng chung** giữa các chủ trọ (thấy dịch vụ người khác tạo). Phần gây tính tiền sai đã sửa ở `8703c44` | Thêm `landlord_id` cho `services` |
 | D3 | TB | Race: gán khách đồng thời / chốt hóa đơn đồng thời có thể tạo bản ghi trùng (không có unique `(room_id, status=ACTIVE)`, `(contract_id, billing_cycle)`, không `@Version`) | Thêm ràng buộc unique/partial index – cần dọn dữ liệu trùng (nếu có) trước |
 | D4 | TB | Cấp lại thẻ cũ dùng lại cùng `SmartCard.id` → lịch sử quẹt/giao dịch của chủ cũ hiện cho chủ mới | Tạo dòng thẻ mới khi cấp cho người khác |
-| D5 | Thấp | Chi tiết hóa đơn người thuê tính lại theo **giá hiện tại** → không khớp tổng sau khi đổi giá | Lưu đơn giá vào `invoice_details` lúc chốt |
+| ~~D5~~ | Thấp | ~~Chi tiết hóa đơn người thuê tính lại theo giá hiện tại~~ | ✅ `26d9d1b` (lưu từng khoản vào `invoice_details` lúc chốt) |
 | D6 | Thấp | 2/3 lớp xác minh "quên PIN" (CCCD, ngày sinh) là dữ liệu tài khoản tự sửa được | Khóa 2 trường này sau khi cấp thẻ, hoặc dùng OTP |
 | D7 | Thấp | Trả phòng không tự thu hồi thẻ (đã chặn thẻ cũ dùng hóa đơn người mới ở `57c7566`; cổng vẫn từ chối thẻ không còn hợp đồng) | Thu hồi thẻ khi trả phòng |
-| D8 | — | E2E thẻ: **14 bước còn kỳ vọng theo thiết kế cũ**, trái với thay đổi có chủ đích sau này: nạp tiền chỉ cần OTP (không cần PIN); máy quẹt không nạp tiền (chỉ chủ trọ); chủ trọ khóa thẻ không cần PIN người thuê; `ITEM_BORROW/RETURN` không còn là chức năng máy quẹt; ảnh bản đầy đủ… | Cập nhật kịch bản E2E theo thiết kế hiện tại |
+| ~~D8~~ | — | ~~E2E thẻ còn 14 bước theo thiết kế cũ~~ | ✅ `c4ceee8` (234/234) |
 | ~~D9~~ | Thấp | ~~Thông báo nhỏ trong dialog "Thêm khách" hiện dưới lớp nền mờ~~ | ✅ `8f20674` (TopToast dùng chung, hiện trên dialog) |
 | D10 | TB | Kiosk Flutter vẫn có nút **Mượn / Trả Vật Dụng**: gõ tên tự do → chỉ ghi `card_access_logs` (ITEM_BORROW, note = chữ gõ), **không tạo `item_loans`**, không kiểm tra đồ có tồn tại / còn không. Màn chủ trọ lại ghi "người thuê chọn đồ trong danh sách" | Bỏ 2 nút khỏi kiosk (đúng D8) hoặc cho chọn từ danh sách `shared_items` và gọi luồng mượn thật |
 
@@ -153,3 +153,38 @@ giải mã từ chip, **Vào Cổng** → "Mời vào"; kiosk báo lỗi dễ hi
 đầu đọc thẻ thật. Mượn đồ ở kiosk: xem D10.
 
 Kiểm thử tự động sau các sửa: backend 112 test, 0 lỗi (1 E2E bỏ qua mặc định).
+
+
+## 7. Lần thử 10–11/12: tablet + web (Chrome), nhánh `ui/tablet`
+
+Cách thử: tablet Galaxy Tab S9 (`flutter run`), bản web `flutter build web` phục vụ ở `localhost:5055` và lái bằng
+Playwright (cửa sổ 1366×850 và 390×844); lượt quẹt thẻ do script ký HMAC như phần mềm đầu đọc.
+
+**Đã chạy đúng (web):** đăng ký người thuê mới kèm ảnh chân dung tải lên, chọn tỉnh / xã; đăng nhập người thuê; Phòng /
+Thẻ của tôi / Cá nhân; xem hóa đơn chi tiết; Hiệu năng & dữ liệu demo; Quên mật khẩu; kiosk: quẹt thẻ → PIN → dữ liệu
+chip, Vào / Ra cổng, mở tủ (được giao / chưa được giao), thanh toán ví bị chặn khi không đủ số dư.
+**Tablet:** đủ 5 tab chủ trọ; thêm phòng T99, tạo hợp đồng cho người thuê vừa đăng ký trên web, **cấp thẻ mới** (dữ liệu
++ ảnh lấy đúng từ hồ sơ), ghi lại hồ sơ xuống chip, nạp ví 100.000đ bằng OTP, thanh toán ví 2 × 5.000đ ở kiosk, giao
+và mở tủ A01.
+
+**Lỗi tìm được và đã sửa:**
+
+| Commit | Lỗi |
+|---|---|
+| `e09b745` | **Kiosk tính sai tiền ví**: chip lưu đơn vị 1.000đ, kiosk hiện "100 đ" và gửi 5000 đơn vị (= 5.000.000đ) cho khoản 5.000đ |
+| `ba98cfe` | **Trạm quẹt trong app không bao giờ ghi khóa / ủy quyền offline xuống chip** (chỉ máy quẹt C# làm) → app người thuê báo "Chip chưa nhận cài đặt mới" mãi, thẻ bị khóa trên server không bị khóa trong chip |
+| `c17bbe4` | Server khởi động lại → kiosk đang mở không nhận lượt quẹt (mã lượt quẹt đếm lại từ 1) |
+| `b199dda` | Kiosk mở tủ chỉ báo "tủ bưu kiện phòng 101", không báo số tủ; nhãn màn Tủ bưu kiện bị cắt |
+| `ff28c33` | Web / màn rộng: form và nội dung giãn hết bề ngang cửa sổ → giới hạn bề rộng (`Readable`) |
+| `23a3a16` | Thẻ cư dân phóng to hết bề ngang tablet |
+| `1e866f1` | Hộp thanh toán kiosk đóng rồi mới báo lỗi số tiền; thông báo trải hết bề ngang trên web |
+| `96376a8`, `9e87cc2` | Lời từ chối ở kiosk hiện snackbar thay vì ✗ giữa màn; chữ VIẾT HOA và dấu "•" nối ý còn sót |
+| `507f37d` | Chủ trọ nạp tiền xong chỉ có toast nhỏ → ✓ giữa màn (chưa xem trên máy: tablet tự khóa màn khi chạy pin) |
+| `26d9d1b` | D5 – chi tiết hóa đơn cũ đổi theo giá mới |
+| `c4ceee8` | D8 – E2E thẻ 234/234 |
+
+**Chưa thử / để người dùng:** đăng nhập **chủ trọ trên web** (mật khẩu chủ trọ chỉ có trong `.env`, công cụ không được
+phép gõ vào trình duyệt tự động); phần cuối trên tablet (màn tự khóa PIN khi tablet không sạc).
+**Dữ liệu thử để lại** (dữ liệu demo, xóa được): phòng T99 + người thuê `thu.nghiem.t99@example.com` (mật khẩu
+`matkhau123`) + thẻ `DAAC505AFDDF6A4B` (PIN 726057) + hóa đơn kỳ 12-2026 3.255.000đ; tủ A01 giao cho Nguyen Van An;
+thẻ `0119600E6B2139C6` số dư 90.000đ; giá Wifi phòng T99 đặt riêng 100.000đ (bằng giá mặc định).
