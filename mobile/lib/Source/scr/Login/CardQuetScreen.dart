@@ -543,6 +543,13 @@ class _CardQuetScreenState extends State<CardQuetScreen> {
     );
   }
 
+  /// "2027-12-10" -> "10/12/2027" (cùng kiểu với bảng dữ liệu chip bên dưới).
+  static String _ngayVN(String? iso) {
+    if (iso == null || iso.isEmpty) return '---';
+    final m = RegExp(r'^(\d{4})-(\d{2})-(\d{2})').firstMatch(iso);
+    return m == null ? iso : '${m[3]}/${m[2]}/${m[1]}';
+  }
+
   // Màn hình 3: Hiển thị thông tin giải mã từ chip + Bảng điều khiển thao tác
   Widget _buildVerifiedDashboard() {
     final info = _chipInfo!;
@@ -599,7 +606,7 @@ class _CardQuetScreenState extends State<CardQuetScreen> {
                           style: const TextStyle(color: Colors.white70, fontSize: 12),
                         ),
                         Text(
-                          'Hạn thẻ: ${info.expiryDate ?? '---'}',
+                          'Hạn thẻ: ${_ngayVN(info.expiryDate)}',
                           style: const TextStyle(color: Colors.white70, fontSize: 12),
                         ),
                       ],
@@ -611,11 +618,25 @@ class _CardQuetScreenState extends State<CardQuetScreen> {
                 const Divider(color: Colors.white24, height: 22),
                 const Text('Dữ liệu giải mã AES trên chip:',
                     style: TextStyle(color: Colors.white60, fontSize: 11)),
-                const SizedBox(height: 4),
-                Text(
-                  parts.join('  •  '),
-                  style: const TextStyle(color: Colors.white, fontSize: 13),
-                ),
+                const SizedBox(height: 6),
+                // Trước: nối mọi trường bằng "•" không nhãn (khó biết số nào là CCCD, SĐT, ngày nào là hạn thẻ)
+                // và thừa "•" ở cuối khi trường tủ rỗng. Nay: bảng nhãn – giá trị, bỏ trường rỗng.
+                for (var i = 0; i < parts.length; i++)
+                  if (parts[i].isNotEmpty)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 3),
+                      child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        SizedBox(
+                          width: 104,
+                          child: Text(i < KioskChipInfo.chipFieldLabels.length ? KioskChipInfo.chipFieldLabels[i] : 'Khác',
+                              style: const TextStyle(color: Colors.white60, fontSize: 13)),
+                        ),
+                        Expanded(
+                          child: Text(parts[i],
+                              style: const TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.w600)),
+                        ),
+                      ]),
+                    ),
               ],
               const Divider(color: Colors.white24, height: 22),
               Row(
