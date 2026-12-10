@@ -353,6 +353,17 @@ class _DashboardPropertiScreenState extends State<DashboardPropertiScreen> {
     );
   }
 
+  /// Một dòng "nhãn: giá trị" trong khung chi tiết phòng (trước: emoji + chuỗi "💰 Giá thuê: …").
+  Widget _dongTT(IconData icon, String nhan, String giaTri) => Padding(
+        padding: const EdgeInsets.symmetric(vertical: 6),
+        child: Row(children: [
+          Icon(icon, size: 20, color: Colors.blueGrey.shade500),
+          const SizedBox(width: 12),
+          SizedBox(width: 110, child: Text(nhan, style: TextStyle(color: Colors.grey.shade600))),
+          Expanded(child: Text(giaTri, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 15))),
+        ]),
+      );
+
   // =========================================================================
   // POPUP 3: HIỂN THỊ CHI TIẾT KHI BẤM VÀO PHÒNG TRONG LƯỚI
   // =========================================================================
@@ -371,36 +382,43 @@ class _DashboardPropertiScreenState extends State<DashboardPropertiScreen> {
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
                   Text("Phòng ${room.roomNumber}", style: const TextStyle(fontSize: 24, fontWeight: FontWeight.bold, color: Colors.blueAccent)),
-                  Chip(
-                    label: Text(room.status == 'AVAILABLE' ? "Trống" : "Đã thuê", style: const TextStyle(color: Colors.white)),
-                    backgroundColor: room.status == 'AVAILABLE' ? Colors.green : Colors.orange,
+                  // Đã thuê là trạng thái bình thường => xanh dương nhạt (trước: cam = cảnh báo)
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                    decoration: BoxDecoration(
+                      color: room.status == 'AVAILABLE' ? Colors.green.shade50 : Colors.blue.shade50,
+                      borderRadius: BorderRadius.circular(20),
+                    ),
+                    child: Text(room.status == 'AVAILABLE' ? "Trống" : "Đang thuê",
+                        style: TextStyle(
+                            fontWeight: FontWeight.w600,
+                            color: room.status == 'AVAILABLE' ? Colors.green.shade800 : Colors.blue.shade800)),
                   ),
                 ],
               ),
               const Divider(height: 30),
-              Text("💰 Giá thuê: ${formatCurrencyCustom(room.basePrice)} / Tháng", style: const TextStyle(fontSize: 16)),
-              const SizedBox(height: 10),
+              _dongTT(Icons.payments_outlined, "Giá thuê", "${formatCurrencyCustom(room.basePrice)} / tháng"),
 
               // NẾU PHÒNG ĐÃ THUÊ -> HIỆN THÔNG TIN KHÁCH VÀ NÚT ĐUỔI KHÁCH
               if (room.status == 'RENTED' && room.currentTenant != null) ...[
-                Text("👤 Khách thuê: ${room.currentTenant!.fullName}", style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
-                const SizedBox(height: 10),
-                Text("📞 SĐT: ${room.currentTenant!.phoneNumber}", style: const TextStyle(fontSize: 16)),
-                const SizedBox(height: 30),
+                _dongTT(Icons.person_outline, "Khách thuê", room.currentTenant!.fullName),
+                _dongTT(Icons.phone_outlined, "Số điện thoại", room.currentTenant!.phoneNumber),
+                const SizedBox(height: 24),
 
                 SizedBox(
                   width: double.infinity,
-                  child: ElevatedButton.icon(
+                  // Hành động phá hủy => nút viền đỏ, không phải nút đặc nổi bật nhất màn.
+                  child: OutlinedButton.icon(
                     onPressed: () {
                       Navigator.pop(context); // Đóng BottomSheet
                       // Hiện cảnh báo xác nhận trả phòng
                       showDialog(
                         context: context,
                         builder: (ctx) => AlertDialog(
-                          title: const Text("Xác nhận Trả phòng", style: TextStyle(color: Colors.orange)),
-                          content: Text("Xác nhận chấm dứt hợp đồng và trả P.${room.roomNumber} về trạng thái trống?"),
+                          title: Text("Trả phòng ${room.roomNumber}?"),
+                          content: const Text("Hợp đồng hiện tại kết thúc và phòng chuyển về trạng thái trống."),
                           actions: [
-                            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text("Hủy")),
+                            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text("Giữ lại")),
                             ElevatedButton(
                               style: ElevatedButton.styleFrom(backgroundColor: Colors.red),
                               onPressed: () async {
@@ -413,23 +431,26 @@ class _DashboardPropertiScreenState extends State<DashboardPropertiScreen> {
                                   _showSnackBar(e.toString().replaceAll("Exception: ", ""), Colors.red);
                                 }
                               },
-                              child: const Text("Xác nhận", style: TextStyle(color: Colors.white)),
+                              child: const Text("Trả phòng", style: TextStyle(color: Colors.white)),
                             )
                           ],
                         ),
                       );
                     },
-                    icon: const Icon(Icons.person_remove),
-                    label: const Text("TRẢ PHÒNG / ĐUỔI KHÁCH"),
-                    style: ElevatedButton.styleFrom(backgroundColor: Colors.red, foregroundColor: Colors.white, padding: const EdgeInsets.symmetric(vertical: 12)),
+                    icon: const Icon(Icons.logout),
+                    label: const Text("Trả phòng"),
+                    style: OutlinedButton.styleFrom(
+                        foregroundColor: Colors.red.shade700,
+                        side: BorderSide(color: Colors.red.shade200),
+                        padding: const EdgeInsets.symmetric(vertical: 12)),
                   ),
                 ),
               ]
 
               // NẾU PHÒNG TRỐNG -> HIỆN NÚT SỬA VÀ THÊM NGƯỜI
               else ...[
-                const Text("👤 Khách thuê: Chưa có", style: TextStyle(fontSize: 16, color: Colors.grey)),
-                const SizedBox(height: 30),
+                _dongTT(Icons.person_outline, "Khách thuê", "Chưa có"),
+                const SizedBox(height: 24),
                 Row(
                   children: [
                     Expanded(
@@ -439,7 +460,7 @@ class _DashboardPropertiScreenState extends State<DashboardPropertiScreen> {
                           _showEditRoomDialog(context, room);
                         },
                         icon: const Icon(Icons.edit, color: Colors.blueAccent),
-                        label: const Text("SỬA"),
+                        label: const Text("Sửa phòng"),
                         style: OutlinedButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 12)),
                       ),
                     ),
@@ -452,7 +473,7 @@ class _DashboardPropertiScreenState extends State<DashboardPropertiScreen> {
                           _showAddTenantDialog(context, room);
                         },
                         icon: const Icon(Icons.person_add),
-                        label: const Text("THÊM NGƯỜI"),
+                        label: const Text("Thêm khách"),
                         style: ElevatedButton.styleFrom(backgroundColor: Colors.blueAccent, foregroundColor: Colors.white, padding: const EdgeInsets.symmetric(vertical: 12)),
                       ),
                     ),
@@ -474,7 +495,7 @@ class _DashboardPropertiScreenState extends State<DashboardPropertiScreen> {
         heroTag: 'add-property',
         backgroundColor: Colors.blueAccent,
         icon: const Icon(Icons.add_home, color: Colors.white),
-        label: const Text("Thêm Khu Trọ", style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+        label: const Text("Thêm khu trọ", style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
         onPressed: () async {
           final result = await Navigator.push(
             context,
@@ -632,16 +653,16 @@ class _DashboardPropertiScreenState extends State<DashboardPropertiScreen> {
                                             borderRadius: BorderRadius.circular(8),
                                             child: Container(
                                               decoration: BoxDecoration(
-                                                color: isAvailable ? Colors.green.shade50 : Colors.orange.shade50,
+                                                color: isAvailable ? Colors.green.shade50 : Colors.blue.shade50,
                                                 borderRadius: BorderRadius.circular(8),
-                                                border: Border.all(color: isAvailable ? Colors.green.shade300 : Colors.orange.shade300, width: 1.5),
+                                                border: Border.all(color: isAvailable ? Colors.green.shade300 : Colors.blue.shade300, width: 1.5),
                                               ),
                                               child: Column(
                                                 mainAxisAlignment: MainAxisAlignment.center,
                                                 children: [
-                                                  Text(room.roomNumber, style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16, color: isAvailable ? Colors.green.shade800 : Colors.orange.shade800)),
+                                                  Text(room.roomNumber, style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16, color: isAvailable ? Colors.green.shade800 : Colors.blue.shade800)),
                                                   const SizedBox(height: 4),
-                                                  Icon(isAvailable ? Icons.check_circle_outline : Icons.person, size: 16, color: isAvailable ? Colors.green.shade700 : Colors.orange.shade700),
+                                                  Icon(isAvailable ? Icons.check_circle_outline : Icons.person, size: 16, color: isAvailable ? Colors.green.shade700 : Colors.blue.shade700),
                                                 ],
                                               ),
                                             ),
@@ -778,16 +799,16 @@ class _DashboardPropertiScreenState extends State<DashboardPropertiScreen> {
       borderRadius: BorderRadius.circular(8),
       child: Container(
         decoration: BoxDecoration(
-          color: isAvailable ? Colors.green.shade50 : Colors.orange.shade50,
+          color: isAvailable ? Colors.green.shade50 : Colors.blue.shade50,
           borderRadius: BorderRadius.circular(8),
-          border: Border.all(color: isAvailable ? Colors.green.shade300 : Colors.orange.shade300, width: 1.5),
+          border: Border.all(color: isAvailable ? Colors.green.shade300 : Colors.blue.shade300, width: 1.5),
         ),
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Text(room.roomNumber, style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16, color: isAvailable ? Colors.green.shade800 : Colors.orange.shade800)),
+            Text(room.roomNumber, style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16, color: isAvailable ? Colors.green.shade800 : Colors.blue.shade800)),
             const SizedBox(height: 4),
-            Icon(isAvailable ? Icons.check_circle_outline : Icons.person, size: 16, color: isAvailable ? Colors.green.shade700 : Colors.orange.shade700),
+            Icon(isAvailable ? Icons.check_circle_outline : Icons.person, size: 16, color: isAvailable ? Colors.green.shade700 : Colors.blue.shade700),
           ],
         ),
       ),
