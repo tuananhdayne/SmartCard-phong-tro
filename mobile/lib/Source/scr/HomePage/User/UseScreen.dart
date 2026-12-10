@@ -609,7 +609,7 @@ class _UserScreenState extends State<UserScreen> {
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      Text("P.${_myRoom!.roomNumber}", style: const TextStyle(fontSize: 32, fontWeight: FontWeight.bold, color: Colors.white)),
+                      Text("Phòng ${_myRoom!.roomNumber}", style: const TextStyle(fontSize: 28, fontWeight: FontWeight.bold, color: Colors.white)),
                       const Icon(Icons.meeting_room, size: 40, color: Colors.white70),
                     ],
                   ),

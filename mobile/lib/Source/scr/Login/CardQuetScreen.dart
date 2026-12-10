@@ -403,12 +403,12 @@ class _CardQuetScreenState extends State<CardQuetScreen> {
             ),
             const SizedBox(height: 20),
             const Text(
-              'ĐANG CHỜ QUẸT THẺ...',
-              style: TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.bold),
+              'Đang chờ quẹt thẻ…',
+              style: TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.w600),
             ),
             const SizedBox(height: 10),
             const Text(
-              'Hãy bấm nút "QUÉT THẺ" trên phần mềm đầu đọc Java Card.\nMàn hình này sẽ tự động hiện thông tin thẻ ngay khi quẹt.',
+              'Đặt thẻ lên đầu đọc, hoặc bấm "QUÉT\u00A0THẺ" trên phần mềm đầu đọc Java Card.\nThông tin thẻ sẽ tự hiện ngay khi quẹt.',
               textAlign: TextAlign.center,
               style: TextStyle(color: Colors.white70, fontSize: 13, height: 1.5),
             ),
