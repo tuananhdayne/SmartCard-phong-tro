@@ -1,6 +1,7 @@
 // Đường dẫn: lib/Source/scr/Login/CardQuetScreen.dart
 
 import 'package:qlpt_frontend/Source/scr/widgets/Motion.dart';
+import 'package:qlpt_frontend/Source/scr/widgets/TopToast.dart';
 import 'dart:async';
 import 'dart:typed_data';
 import 'package:flutter/material.dart';
@@ -104,13 +105,7 @@ class _CardQuetScreenState extends State<CardQuetScreen> {
 
   void _toast(String msg, {bool error = false}) {
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(msg),
-        backgroundColor: error ? Colors.red.shade700 : Colors.green.shade700,
-        behavior: SnackBarBehavior.floating,
-      ),
-    );
+    TopToast.show(context, msg, error ? Colors.red.shade700 : Colors.green.shade700);
   }
 
   /// Xác thực PIN & đọc dữ liệu giải mã AES trên chip.
@@ -170,23 +165,41 @@ class _CardQuetScreenState extends State<CardQuetScreen> {
     final amountCtrl = TextEditingController(text: '5000');
     final descCtrl = TextEditingController(text: 'Thanh toán giặt sấy');
 
-    final confirmed = await showDialog<bool>(
+    String? amountError;
+    // Kiểm tra ngay trong hộp thoại: sai thì báo dưới ô số tiền, hộp thoại không đóng (trước: đóng rồi mới báo lỗi)
+    int? checkAmount() {
+      final v = int.tryParse(amountCtrl.text.replaceAll(RegExp(r'[^0-9]'), '')) ?? 0;
+      if (v <= 0 || v % _donVi != 0) {
+        amountError = 'Số tiền phải là số dương, tròn nghìn (ví dụ 5000)';
+        return null;
+      }
+      if (v ~/ _donVi > _balance) {
+        amountError = 'Số dư không đủ (còn ${_vnd(_balance)})';
+        return null;
+      }
+      amountError = null;
+      return v;
+    }
+
+    final vnd = await showDialog<int>(
       context: context,
-      builder: (ctx) => AlertDialog(
+      builder: (ctx) => StatefulBuilder(builder: (ctx, setD) => AlertDialog(
         title: const Text('Thanh toán bằng ví trên thẻ'),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             Text('Số dư hiện tại: ${_vnd(_balance)}',
-                style: const TextStyle(fontWeight: FontWeight.bold, color: Colors.green)),
+                style: TextStyle(fontWeight: FontWeight.bold, color: _balance > 0 ? Colors.green : Colors.orange.shade800)),
             const SizedBox(height: 12),
             TextField(
               controller: amountCtrl,
               keyboardType: TextInputType.number,
-              decoration: const InputDecoration(
+              onChanged: (_) { if (amountError != null) setD(() => amountError = null); },
+              decoration: InputDecoration(
                 labelText: 'Số tiền cần thanh toán (đồng)',
                 helperText: 'Tròn nghìn, ví dụ 5000',
-                border: OutlineInputBorder(),
+                errorText: amountError,
+                border: const OutlineInputBorder(),
               ),
             ),
             const SizedBox(height: 10),
@@ -195,7 +208,7 @@ class _CardQuetScreenState extends State<CardQuetScreen> {
               children: [2000, 5000, 10000, 20000].map((v) {
                 return ActionChip(
                   label: Text(_moneyFmt.format(v)),
-                  onPressed: () => amountCtrl.text = v.toString(),
+                  onPressed: () => setD(() { amountCtrl.text = v.toString(); amountError = null; }),
                 );
               }).toList(),
             ),
@@ -210,25 +223,20 @@ class _CardQuetScreenState extends State<CardQuetScreen> {
           ],
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Hủy')),
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Hủy')),
           ElevatedButton(
-            onPressed: () => Navigator.pop(ctx, true),
+            onPressed: () {
+              final v = checkAmount();
+              if (v == null) { setD(() {}); return; }
+              Navigator.pop(ctx, v);
+            },
             child: const Text('Gửi mã OTP'),
           ),
         ],
-      ),
+      )),
     );
 
-    if (confirmed != true || !mounted) return;
-    final vnd = int.tryParse(amountCtrl.text.replaceAll(RegExp(r'[^0-9]'), '')) ?? 0;
-    if (vnd <= 0 || vnd % _donVi != 0) {
-      _toast('Số tiền phải là số dương, tròn nghìn (vd. 5000)', error: true);
-      return;
-    }
-    if (vnd ~/ _donVi > _balance) {
-      _toast('Số dư không đủ (còn ${_vnd(_balance)})', error: true);
-      return;
-    }
+    if (vnd == null || !mounted) return;
     final amount = vnd ~/ _donVi; // gửi server theo đơn vị chip
 
     setState(() => _loading = true);
