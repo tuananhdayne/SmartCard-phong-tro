@@ -346,9 +346,7 @@ class _SmartCardDetailScreenState extends State<SmartCardDetailScreen> {
                         ? 'Thẻ đã hết hạn – sửa "Hạn sử dụng" để dùng tiếp.'
                         : 'Thẻ đang khóa – mở khóa ở menu ⋮ để dùng.'),
               const SizedBox(height: 16),
-              _notice('Mở cổng, tủ bưu kiện, mượn/trả đồ và thanh toán chỉ NGƯỜI THUÊ tự làm ở máy quẹt '
-                  '(thẻ + PIN + mã chung). Chủ trọ: nạp tiền (OTP người thuê), khóa / mở / thu hồi thẻ, đặt lại PIN; '
-                  'xem thông tin hay sửa thông tin trên thẻ cần người thuê nhập PIN.'),
+              _whoDoesWhat(),
               const SizedBox(height: 8),
               _section('Ví trên thẻ', 'Nạp tiền: chỉ cần mã OTP gửi về điện thoại người thuê', [
                 CardActionButton(
@@ -461,6 +459,37 @@ class _SmartCardDetailScreenState extends State<SmartCardDetailScreen> {
           Expanded(child: Text(text)),
         ]),
       );
+
+  // Trước: một đoạn chữ dài trên nền cam (cam lẽ ra dành cho cảnh báo). Nay: 2 dòng "ai làm gì", nền trung tính.
+  Widget _whoDoesWhat() {
+    Widget row(IconData icon, String who, String what) => Padding(
+          padding: const EdgeInsets.symmetric(vertical: 4),
+          child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Icon(icon, size: 18, color: Colors.blueGrey.shade600),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text.rich(TextSpan(children: [
+                TextSpan(text: '$who\n', style: const TextStyle(fontWeight: FontWeight.w600, color: Colors.black87)),
+                TextSpan(text: what, style: TextStyle(color: Colors.grey.shade700, fontSize: 13, height: 1.35)),
+              ])),
+            ),
+          ]),
+        );
+    return Container(
+      margin: const EdgeInsets.only(bottom: 4),
+      padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
+      decoration: BoxDecoration(
+        color: Colors.blueGrey.shade50,
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Column(children: [
+        row(Icons.contactless_outlined, 'Người thuê – ở máy quẹt (thẻ + PIN)',
+            'Mở cổng, tủ bưu kiện, mượn / trả đồ, thanh toán'),
+        row(Icons.admin_panel_settings_outlined, 'Chủ trọ – tại đây',
+            'Nạp tiền (OTP người thuê), khóa / mở / thu hồi thẻ, đặt lại PIN. Xem hoặc sửa dữ liệu trên chip cần PIN người thuê.'),
+      ]),
+    );
+  }
 
   Widget _btn(IconData icon, String label, VoidCallback? onTap) =>
       OutlinedButton.icon(onPressed: onTap, icon: Icon(icon, size: 18), label: Text(label));
