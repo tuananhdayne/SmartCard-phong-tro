@@ -32,6 +32,7 @@ public class UserService {
     private final InvoiceRepository invoiceRepository;
     private final UtilityReadingRepository utilityReadingRepository;
     private final RoomServiceRepository roomServiceRepository;
+    private final com.example.QLPT.Repository.InvoiceDetailRepository invoiceDetailRepository; // số tiền từng khoản lúc chốt
 
     // Lấy User đang đăng nhập từ Security Context (JWT)
     private User getCurrentUser() {
@@ -84,7 +85,16 @@ public class UserService {
         // Lấy danh sách các dịch vụ kèm theo phòng để tính giá (Wifi, Rác...)
         List<RoomService> roomServices = roomServiceRepository.findByRoomId(roomId);
 
+        // Chi tiết đã lưu lúc chốt (D5). Hóa đơn cũ chưa có => tính theo giá hiện tại như trước.
+        java.util.Map<Long, List<com.example.QLPT.Enity.InvoiceDetail>> chiTiet = invoices.isEmpty() ? java.util.Map.of()
+                : invoiceDetailRepository.findByInvoiceIdIn(invoices.stream().map(Invoice::getId).toList()).stream()
+                        .collect(Collectors.groupingBy(d -> d.getInvoice().getId(), java.util.LinkedHashMap::new, Collectors.toList()));
+        final String CT_PHONG = com.example.QLPT.Funsion.landlady.ServiceRoom.ServiceRoomService.CT_PHONG;
+        final String CT_DIEN = com.example.QLPT.Funsion.landlady.ServiceRoom.ServiceRoomService.CT_DIEN;
+        final String CT_NUOC = com.example.QLPT.Funsion.landlady.ServiceRoom.ServiceRoomService.CT_NUOC;
+
         return invoices.stream().map(invoice -> {
+                    List<com.example.QLPT.Enity.InvoiceDetail> luu = chiTiet.getOrDefault(invoice.getId(), List.of());
                     // ĐÃ SỬA: Sử dụng trực tiếp hàm findByRoomIdAndBillingCycle thay vì findAll().stream()
                     Optional<UtilityReading> readingOpt = utilityReadingRepository.findFirstByRoomIdAndBillingCycleOrderByIdDesc(roomId, invoice.getBillingCycle());
 
@@ -123,6 +133,19 @@ public class UserService {
                                     .appliedPrice(rs.getCustomPrice() != null ? rs.getCustomPrice() : rs.getService().getDefaultPrice())
                                     .build())
                             .collect(Collectors.toList());
+
+                    if (!luu.isEmpty()) { // dùng đúng số tiền đã chốt, không phụ thuộc giá hiện tại
+                        totalE = BigDecimal.ZERO;
+                        totalW = BigDecimal.ZERO;
+                        List<UserDTO.ServiceDetail> khac = new ArrayList<>();
+                        for (com.example.QLPT.Enity.InvoiceDetail d : luu) {
+                            if (CT_DIEN.equals(d.getDescription())) totalE = d.getAmount();
+                            else if (CT_NUOC.equals(d.getDescription())) totalW = d.getAmount();
+                            else if (!CT_PHONG.equals(d.getDescription())) khac.add(UserDTO.ServiceDetail.builder()
+                                    .serviceName(d.getDescription()).appliedPrice(d.getAmount()).build());
+                        }
+                        extraServices = khac;
+                    }
 
                     return UserDTO.MyInvoiceResponse.builder()
                             .invoiceId(invoice.getId())

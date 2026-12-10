@@ -22,7 +22,7 @@ class DefaultServicesOnceTest {
     private final RoomRepository rooms = mock(RoomRepository.class);
     private final ServiceRoomService svc = new ServiceRoomService(services, roomServices, rooms,
             mock(ContractRepository.class), mock(InvoiceRepository.class), mock(UtilityReadingRepository.class),
-            null, null, null);
+            null, null, null, null);
     private final Room room = new Room();
 
     DefaultServicesOnceTest() {

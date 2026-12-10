@@ -27,7 +27,8 @@ class ServiceRoomValidationTest {
         media = new MediaStorageService(Path.of(System.getProperty("java.io.tmpdir"), "qlpt-test-media").toString());
         svc = new ServiceRoomService(mock(ServiceRepository.class), mock(RoomServiceRepository.class),
                 mock(RoomRepository.class), mock(ContractRepository.class), mock(InvoiceRepository.class),
-                mock(UtilityReadingRepository.class), mock(FcmNotificationService.class), soHuu, media);
+                mock(UtilityReadingRepository.class), mock(FcmNotificationService.class), soHuu, media,
+                mock(com.example.QLPT.Repository.InvoiceDetailRepository.class));
     }
 
     @Test
