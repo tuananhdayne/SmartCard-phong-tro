@@ -4,6 +4,7 @@
 // Người thuê mượn / trả ở máy quẹt bằng cách CHỌN trong danh sách này (thẻ + PIN).
 
 import 'package:flutter/material.dart';
+import 'package:qlpt_frontend/Source/scr/widgets/Readable.dart';
 import 'package:flutter/services.dart';
 import 'package:qlpt_frontend/Source/api/SmartCard/SharedItemAPI.dart';
 
@@ -98,7 +99,7 @@ class _SharedItemScreenState extends State<SharedItemScreen> {
           icon: const Icon(Icons.add),
           label: const Text('Thêm đồ'),
         ),
-        body: _loading
+        body: Readable(maxWidth: Readable.page, child: _loading
             ? const Center(child: CircularProgressIndicator())
             : _error != null
                 ? Center(child: Text(_error!, style: const TextStyle(color: Colors.red)))
@@ -115,7 +116,7 @@ class _SharedItemScreenState extends State<SharedItemScreen> {
                         for (final g in _groups) _group(g),
                       ],
                     ),
-                  ),
+                  )),
       );
 
   Widget _group(SharedItemGroup g) => Card(

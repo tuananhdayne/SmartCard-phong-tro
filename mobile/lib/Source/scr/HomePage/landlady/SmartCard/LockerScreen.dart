@@ -4,6 +4,7 @@
 // thu hồi / xóa tủ. Người thuê quẹt thẻ + PIN ở máy quẹt => chỉ mở được đúng tủ của mình.
 
 import 'package:flutter/material.dart';
+import 'package:qlpt_frontend/Source/scr/widgets/Readable.dart';
 import 'package:qlpt_frontend/Source/api/SmartCard/ParcelLockerAPI.dart';
 
 import 'CardDialogs.dart';
@@ -141,7 +142,7 @@ class _LockerScreenState extends State<LockerScreen> {
         icon: const Icon(Icons.add),
         label: const Text('Đăng ký tủ'),
       ),
-      body: _loading
+      body: Readable(maxWidth: Readable.page, child: _loading
           ? const Center(child: CircularProgressIndicator())
           : _error != null
               ? Center(child: Text(_error!))
@@ -187,7 +188,7 @@ class _LockerScreenState extends State<LockerScreen> {
                         ),
                     ],
                   ),
-                ),
+                )),
     );
   }
 }

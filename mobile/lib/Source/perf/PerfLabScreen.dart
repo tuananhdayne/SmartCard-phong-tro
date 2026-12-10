@@ -11,6 +11,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:qlpt_frontend/Source/scr/widgets/Readable.dart';
 import 'package:flutter/services.dart';
 import 'package:qlpt_frontend/Source/api/Demo/DemoAPI.dart';
 import 'package:qlpt_frontend/Source/api/SyncedApi.dart';
@@ -145,7 +146,7 @@ class _PerfLabScreenState extends State<PerfLabScreen> {
           ],
         ),
       ),
-      body: AnimatedBuilder(
+      body: Readable(maxWidth: Readable.page, child: AnimatedBuilder(
         animation: PerfFlags.changes,
         builder: (context, _) => ListView(
           padding: const EdgeInsets.fromLTRB(12, 12, 12, 40),
@@ -165,7 +166,7 @@ class _PerfLabScreenState extends State<PerfLabScreen> {
             _section('Kết quả đo', Icons.assignment, _resultsSection()),
           ],
         ),
-      ),
+      )),
     );
   }
 

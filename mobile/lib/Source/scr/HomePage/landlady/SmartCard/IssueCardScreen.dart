@@ -8,6 +8,7 @@
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
+import 'package:qlpt_frontend/Source/scr/widgets/Readable.dart';
 import 'package:qlpt_frontend/Source/api/SmartCard/ParcelLockerAPI.dart';
 import 'package:qlpt_frontend/Source/api/SmartCard/SmartCardAPI.dart';
 import 'package:qlpt_frontend/Source/api/SmartCard/SmartCardDTO.dart';
@@ -137,7 +138,7 @@ class _IssueCardScreenState extends State<IssueCardScreen> {
         title: const Text('Cấp thẻ thông minh'),
         actions: [IconButton(tooltip: 'Tải lại', icon: const Icon(Icons.refresh), onPressed: _busy ? null : _reload)],
       ),
-      body: AbsorbPointer(
+      body: Readable(maxWidth: Readable.page, child: AbsorbPointer(
         absorbing: _busy,
         child: ListView(
           padding: const EdgeInsets.all(16),
@@ -156,7 +157,7 @@ class _IssueCardScreenState extends State<IssueCardScreen> {
             ),
           ],
         ),
-      ),
+      )),
     );
   }
 

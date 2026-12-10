@@ -4,6 +4,7 @@ import 'package:qlpt_frontend/Source/scr/widgets/Motion.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:qlpt_frontend/Source/scr/widgets/Readable.dart';
 import 'package:flutter/services.dart';
 import 'package:qlpt_frontend/Source/scr/widgets/TopToast.dart';
 import 'package:intl/intl.dart';
@@ -670,10 +671,10 @@ class _UserScreenState extends State<UserScreen> {
         elevation: 0,
         centerTitle: true,
       ),
-      body: TabFade(
+      body: Readable(maxWidth: Readable.page, child: TabFade(
         index: _currentIndex,
         child: _currentIndex == 0 ? _buildHomeTab() : (_currentIndex == 1 ? const MyCardScreen() : _buildProfileTab()),
-      ),
+      )),
       bottomNavigationBar: BottomNavigationBar(
         currentIndex: _currentIndex,
         selectedItemColor: Colors.green,

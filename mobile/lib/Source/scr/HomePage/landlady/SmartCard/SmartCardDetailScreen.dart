@@ -9,6 +9,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
+import 'package:qlpt_frontend/Source/scr/widgets/Readable.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:qlpt_frontend/Source/api/SmartCard/SmartCardAPI.dart';
 import 'package:qlpt_frontend/Source/api/SmartCard/SmartCardDTO.dart';
@@ -296,13 +297,13 @@ class _SmartCardDetailScreenState extends State<SmartCardDetailScreen> {
           ),
         ],
       ),
-      body: Stack(children: [
+      body: Readable(maxWidth: Readable.page, child: Stack(children: [
         _body(),
         if (_busy)
           const Positioned.fill(
             child: ColoredBox(color: Color(0x33000000), child: Center(child: CircularProgressIndicator())),
           ),
-      ]),
+      ])),
     );
   }
 
@@ -360,7 +361,7 @@ class _SmartCardDetailScreenState extends State<SmartCardDetailScreen> {
                 if (c.chipSyncPending)
                   Padding(
                     padding: const EdgeInsets.only(bottom: 8),
-                    child: Text('⚠ Hồ sơ người thuê đã đổi nhưng chưa ghi được xuống thẻ – bấm "Ghi lại xuống thẻ".',
+                    child: Text('Thông tin ghi trên chip đã đổi (hồ sơ người thuê hoặc tủ bưu kiện) – cắm thẻ, bấm "Ghi lại xuống thẻ".',
                         style: TextStyle(color: Colors.orange.shade800)),
                   ),
                 Wrap(spacing: 8, runSpacing: 8, children: [

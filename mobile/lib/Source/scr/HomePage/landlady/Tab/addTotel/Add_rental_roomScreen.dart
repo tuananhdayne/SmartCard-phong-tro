@@ -1,6 +1,7 @@
 // Đường dẫn: lib/Source/scr/HomePage/landlady/Add_rental_roomScreen.dart
 
 import 'package:flutter/material.dart';
+import 'package:qlpt_frontend/Source/scr/widgets/Readable.dart';
 import 'package:qlpt_frontend/Source/api/JsonIsolate.dart';
 import 'package:http/http.dart' as http;
 import 'package:qlpt_frontend/Source/api/Property/LandlordManage/LandlordManageAPI.dart';
@@ -270,7 +271,7 @@ class _AddRentalRoomScreenState extends State<AddRentalRoomScreen> {
         backgroundColor: Colors.blueAccent,
         iconTheme: const IconThemeData(color: Colors.white),
       ),
-      body: SingleChildScrollView(
+      body: Readable(maxWidth: 560, child: SingleChildScrollView(
         padding: const EdgeInsets.all(16),
         child: Form(
           key: _formKey,
@@ -413,7 +414,7 @@ class _AddRentalRoomScreenState extends State<AddRentalRoomScreen> {
             ],
           ),
         ),
-      ),
+      )),
     );
   }
 }
