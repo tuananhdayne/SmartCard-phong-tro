@@ -93,6 +93,7 @@ class _SharedItemScreenState extends State<SharedItemScreen> {
           IconButton(tooltip: 'Tải lại', icon: const Icon(Icons.refresh), onPressed: _load),
         ]),
         floatingActionButton: FloatingActionButton.extended(
+          heroTag: 'add-shared-item',
           onPressed: _loading ? null : () => _add(),
           icon: const Icon(Icons.add),
           label: const Text('Thêm đồ'),

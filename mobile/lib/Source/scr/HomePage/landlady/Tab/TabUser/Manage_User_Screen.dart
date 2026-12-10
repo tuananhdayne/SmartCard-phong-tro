@@ -832,6 +832,7 @@ class _ManageUserScreenState extends State<ManageUserScreen> {
       ),
       // ===============================================
       floatingActionButton: FloatingActionButton.extended(
+        heroTag: 'add-user',
         backgroundColor: Colors.blueAccent,
         icon: const Icon(Icons.person_add, color: Colors.white),
         label: const Text("Thêm User", style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
