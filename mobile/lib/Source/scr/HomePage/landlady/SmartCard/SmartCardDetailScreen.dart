@@ -9,6 +9,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
+import 'package:qlpt_frontend/Source/scr/widgets/Motion.dart';
 import 'package:qlpt_frontend/Source/scr/widgets/Readable.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:qlpt_frontend/Source/api/SmartCard/SmartCardAPI.dart';
@@ -133,12 +134,12 @@ class _SmartCardDetailScreenState extends State<SmartCardDetailScreen> {
         if (r == null || !mounted) return;
         widget.item.value = widget.item.value.copyWith(lastKnownBalance: r.balance);
         setState(() => _historyToken++);
-        CardDialogs.toast(
-          context,
-          'Đã nạp ${CardDialogs.vnd(ticket.amount)}, số dư ${CardDialogs.vnd(r.balance)}'
-          '${r.macValid ? '' : ' – chữ ký chip không hợp lệ'}',
-          error: !r.macValid,
-        );
+        final kq = 'Đã nạp ${CardDialogs.vnd(ticket.amount)}\nSố dư ${CardDialogs.vnd(r.balance)}';
+        if (r.macValid) {
+          ResultFlash.show(context, ok: true, message: kq); // dấu ✓ giữa màn, như kiosk
+        } else {
+          CardDialogs.toast(context, '$kq – chữ ký chip không hợp lệ', error: true);
+        }
         return;
       } catch (e) {
         if (!mounted) return;
