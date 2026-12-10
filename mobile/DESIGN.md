@@ -45,6 +45,7 @@ Riêng hình **tấm thẻ cư dân** (`ResidentCardView`) giữ xanh lá ở m�
 - Dòng danh sách có hành động phụ (sửa / xóa): gom vào menu `⋮`, đừng xếp 2–3 icon cạnh số tiền.
 - Dữ liệu dạng "trường: giá trị" → bảng 2 cột (nhãn xám, giá trị đậm), không nối bằng "•".
 - Thông báo (toast) dùng `TopToast` – hiện trên cả dialog.
+- Chuyển động: chỉ dùng `widgets/Motion.dart` (TabFade, StepSwitcher, ResultFlash) và chỉ để cho thấy điều vừa thay đổi sau thao tác; không hiệu ứng tự chạy để trang trí.
 - `ListTile` trong khung màu: bọc `Material`, không `Container(color:)` (mất hiệu ứng chạm).
 
 ## Kiểm tra trước khi bàn giao một màn
