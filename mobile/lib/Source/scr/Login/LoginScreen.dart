@@ -64,13 +64,7 @@ class _LoginScreenState extends State<LoginScreen> {
         return;
       }
 
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text("Đăng nhập thành công với quyền $role!"),
-          backgroundColor: Colors.green,
-          duration: const Duration(seconds: 2),
-        ),
-      );
+      // Bỏ snackbar "Đăng nhập thành công với quyền LANDLORD!": lộ tên kỹ thuật, chuyển màn đã là phản hồi.
 
       if (role == "LANDLORD") {
         Navigator.pushReplacement(
@@ -106,7 +100,7 @@ class _LoginScreenState extends State<LoginScreen> {
               const Icon(Icons.home_work_rounded, size: 80, color: Colors.blueAccent),
               const SizedBox(height: 16),
               const Text(
-                "Quản Lý Phòng Trọ",
+                "Quản lý phòng trọ",
                 textAlign: TextAlign.center,
                 style: TextStyle(
                   fontSize: 28,
@@ -165,19 +159,34 @@ class _LoginScreenState extends State<LoginScreen> {
               Align(
                 alignment: Alignment.centerRight,
                 child: TextButton(
-                  onPressed: () {
-                    // TODO: Mở trang quên mật khẩu
-                  },
+                  // Trước: TODO – bấm không có gì xảy ra. Backend chưa có đặt lại mật khẩu => nói rõ cần liên hệ ai.
+                  onPressed: () => showDialog<void>(
+                    context: context,
+                    builder: (ctx) => AlertDialog(
+                      icon: const Icon(Icons.lock_reset, color: Colors.blueAccent),
+                      title: const Text('Quên mật khẩu'),
+                      content: const Text(
+                        'Ứng dụng chưa hỗ trợ tự đặt lại mật khẩu.\n\n'
+                        'Người thuê: nhờ chủ trọ cấp lại mật khẩu.\n'
+                        'Chủ trọ: liên hệ người quản trị hệ thống.',
+                      ),
+                      actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Đã hiểu'))],
+                    ),
+                  ),
                   child: const Text("Quên mật khẩu?"),
                 ),
               ),
 
               // 5. Hiển thị Lỗi
               if (_errorMessage.isNotEmpty) ...[
-                Text(
-                  _errorMessage,
-                  style: const TextStyle(color: Colors.red, fontWeight: FontWeight.bold),
-                  textAlign: TextAlign.center,
+                Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(color: Colors.red.shade50, borderRadius: BorderRadius.circular(12)),
+                  child: Row(children: [
+                    Icon(Icons.error_outline, color: Colors.red.shade700, size: 20),
+                    const SizedBox(width: 8),
+                    Expanded(child: Text(_errorMessage, style: TextStyle(color: Colors.red.shade800))),
+                  ]),
                 ),
                 const SizedBox(height: 12),
               ],
@@ -204,7 +213,7 @@ class _LoginScreenState extends State<LoginScreen> {
                     ),
                   )
                       : const Text(
-                    "ĐĂNG NHẬP",
+                    "Đăng nhập",
                     style: TextStyle(
                       fontSize: 16,
                       fontWeight: FontWeight.bold,
@@ -244,7 +253,7 @@ class _LoginScreenState extends State<LoginScreen> {
               OutlinedButton.icon(
                 style: OutlinedButton.styleFrom(
                   padding: const EdgeInsets.symmetric(vertical: 14),
-                  side: const BorderSide(color: Colors.green, width: 1.5),
+                  side: BorderSide(color: Colors.blueGrey.shade200),
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(12),
                   ),
@@ -255,12 +264,12 @@ class _LoginScreenState extends State<LoginScreen> {
                     MaterialPageRoute(builder: (_) => const CardQuetScreen()),
                   );
                 },
-                icon: const Icon(Icons.contactless_rounded, color: Colors.green),
-                label: const Text(
-                  "TRẠM QUẸT THẺ (KIOSK)",
+                icon: Icon(Icons.contactless_rounded, color: Colors.blueGrey.shade700),
+                label: Text(
+                  "Mở trạm quẹt thẻ (kiosk)",
                   style: TextStyle(
-                    color: Colors.green,
-                    fontWeight: FontWeight.bold,
+                    color: Colors.blueGrey.shade800,
+                    fontWeight: FontWeight.w600,
                     fontSize: 15,
                   ),
                 ),
