@@ -1162,13 +1162,14 @@ class _ServiceRoomScreenState extends State<ServiceRoomScreen> {
     bool roomHasDebtOrUnbilled = _billingReady && isRented && (roomSum == null || roomSum.totalAmount == 0 || !roomSum.isPaidThisMonth);
 
     // Viền + nền bằng DecoratedBox, không dùng BoxShadow mờ (blur tốn GPU khi cuộn hàng trăm dòng)
-    return Container(
-      margin: const EdgeInsets.fromLTRB(8, 6, 8, 0),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: Colors.grey.shade300, width: 1),
-      ),
+    // Material (không phải Container có màu nền): ListTile vẽ hiệu ứng chạm lên Material gần nhất –
+    // nền của DecoratedBox che mất ripple và Flutter báo lỗi "ListTile background color or ink splashes may be invisible".
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(8, 6, 8, 0),
+      child: Material(
+      color: Colors.white,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10), side: BorderSide(color: Colors.grey.shade300)),
+      clipBehavior: Clip.antiAlias,
       child: ListTile(
         onTap: () => _showServiceBottomSheet(room.id!, room.roomNumber, property.name, roomPrice),
         contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
@@ -1191,6 +1192,7 @@ class _ServiceRoomScreenState extends State<ServiceRoomScreen> {
           onPressed: () => _showServiceBottomSheet(room.id!, room.roomNumber, property.name, roomPrice),
           child: const Text("Cài đặt", style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
         ),
+      ),
       ),
     );
   }
@@ -1252,16 +1254,13 @@ class _ServiceRoomScreenState extends State<ServiceRoomScreen> {
                 var roomSum = _roomBillingMap[room.id];
                 bool roomHasDebtOrUnbilled = isRented && (roomSum == null || roomSum.totalAmount == 0 || !roomSum.isPaidThisMonth);
 
-                return Container(
-                  margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 6), // Khoảng cách giữa các phòng
-                  decoration: BoxDecoration(
-                      color: Colors.white,
-                      borderRadius: BorderRadius.circular(10),
-                      border: Border.all(color: Colors.grey.shade300, width: 1), // VIỀN BỌC QUANH PHÒNG
-                      boxShadow: [
-                        BoxShadow(color: Colors.grey.withOpacity(0.05), blurRadius: 3, offset: const Offset(0, 2))
-                      ]
-                  ),
+                return Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6), // Khoảng cách giữa các phòng
+                  child: Material( // Material thay Container màu nền: không che hiệu ứng chạm của ListTile
+                  color: Colors.white,
+                  elevation: 0.5,
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10), side: BorderSide(color: Colors.grey.shade300)),
+                  clipBehavior: Clip.antiAlias,
                   child: ListTile(
                     // BẤM VÀO BẤT CỨ ĐÂU CỦA PHÒNG NÀY ĐỀU SẼ MỞ BOTTOM SHEET
                     onTap: () => _showServiceBottomSheet(room.id!, room.roomNumber, property.name, roomPrice),
@@ -1288,6 +1287,7 @@ class _ServiceRoomScreenState extends State<ServiceRoomScreen> {
                       onPressed: () => _showServiceBottomSheet(room.id!, room.roomNumber, property.name, roomPrice),
                       child: const Text("Cài đặt", style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
                     ),
+                  ),
                   ),
                 );
               }).toList(),
