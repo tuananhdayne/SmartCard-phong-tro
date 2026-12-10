@@ -130,7 +130,7 @@ class _LockerScreenState extends State<LockerScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        backgroundColor: Colors.green,
+        backgroundColor: Colors.blueAccent,
         foregroundColor: Colors.white,
         title: const Text('Tủ bưu kiện'),
         actions: [IconButton(tooltip: 'Tải lại', icon: const Icon(Icons.refresh), onPressed: _loading ? null : _load)],

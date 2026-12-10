@@ -132,7 +132,7 @@ class _IssueCardScreenState extends State<IssueCardScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        backgroundColor: Colors.green,
+        backgroundColor: Colors.blueAccent,
         foregroundColor: Colors.white,
         title: const Text('Cấp thẻ thông minh'),
         actions: [IconButton(tooltip: 'Tải lại', icon: const Icon(Icons.refresh), onPressed: _busy ? null : _reload)],
@@ -182,7 +182,7 @@ class _IssueCardScreenState extends State<IssueCardScreen> {
           padding: const EdgeInsets.all(14),
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             Row(children: [
-              const Icon(Icons.credit_card, color: Colors.green),
+              const Icon(Icons.credit_card, color: Colors.blueAccent),
               const SizedBox(width: 8),
               const Expanded(child: Text('Dữ liệu sẽ ghi lên thẻ', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16))),
               TextButton(onPressed: () => setState(() => _sel = null), child: const Text('Đổi phòng')),
@@ -262,7 +262,7 @@ class _IssueCardScreenState extends State<IssueCardScreen> {
         ),
       const SizedBox(height: 12),
       FilledButton.icon(
-        style: FilledButton.styleFrom(backgroundColor: Colors.green, minimumSize: const Size.fromHeight(50)),
+        style: FilledButton.styleFrom(backgroundColor: Colors.blueAccent, minimumSize: const Size.fromHeight(50)),
         onPressed: _busy || !c.ready ? null : _submit,
         icon: _busy
             ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))

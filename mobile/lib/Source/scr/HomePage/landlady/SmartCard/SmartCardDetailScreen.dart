@@ -274,7 +274,7 @@ class _SmartCardDetailScreenState extends State<SmartCardDetailScreen> {
     return Scaffold(
       backgroundColor: const Color(0xFFF3F6F4),
       appBar: AppBar(
-        backgroundColor: Colors.green,
+        backgroundColor: Colors.blueAccent,
         foregroundColor: Colors.white,
         title: ValueListenableBuilder<SmartCardItem>(
           valueListenable: widget.item,
