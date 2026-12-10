@@ -625,8 +625,16 @@ class _ServiceRoomScreenState extends State<ServiceRoomScreen> {
                                 child: Row(
                                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                                   children: [
-                                    const Text("TỔNG CỘNG THÁNG NÀY:", style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15, color: Colors.black87)),
-                                    Text(formatCurrency.format(grandTotal), style: TextStyle(fontWeight: FontWeight.bold, fontSize: 19, color: Colors.green.shade700)),
+                                    // Máy hẹp / chữ hệ thống to: nhãn xuống dòng, số tiền thu nhỏ – không tràn (RIGHT OVERFLOWED)
+                                    const Expanded(child: Text("TỔNG CỘNG THÁNG NÀY:", style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15, color: Colors.black87))),
+                                    const SizedBox(width: 8),
+                                    Flexible(
+                                      child: FittedBox(
+                                        fit: BoxFit.scaleDown,
+                                        alignment: Alignment.centerRight,
+                                        child: Text(formatCurrency.format(grandTotal), style: TextStyle(fontWeight: FontWeight.bold, fontSize: 19, color: Colors.green.shade700)),
+                                      ),
+                                    ),
                                   ],
                                 ),
                               ),
