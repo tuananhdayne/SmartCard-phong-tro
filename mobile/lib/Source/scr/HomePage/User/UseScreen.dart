@@ -366,7 +366,7 @@ class _UserScreenState extends State<UserScreen> {
                   const SizedBox(height: 16),
                   Container(width: 50, height: 5, decoration: BoxDecoration(color: Colors.grey.shade300, borderRadius: BorderRadius.circular(10))),
                   const SizedBox(height: 16),
-                  const Text("Hóa Đơn Của Tôi", style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold, color: Colors.green)),
+                  const Text("Hóa đơn của tôi", style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold, color: Colors.green)),
                   const Divider(height: 30),
                   if (invoices.isEmpty)
                     const Expanded(child: Center(child: Text("Bạn chưa có hóa đơn nào!"))),
@@ -616,7 +616,7 @@ class _UserScreenState extends State<UserScreen> {
                 children: [
                   Icon(Icons.receipt_long, color: Colors.white, size: 28),
                   SizedBox(width: 12),
-                  Text("XEM HÓA ĐƠN & THANH TOÁN", style: TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold)),
+                  Text("Xem hóa đơn & thanh toán", style: TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold)),
                 ],
               ),
             ),
@@ -637,7 +637,7 @@ class _UserScreenState extends State<UserScreen> {
       backgroundColor: Colors.grey[100],
       appBar: AppBar(
         title: Text(
-          _currentIndex == 0 ? "Quản Lý Tiền Trọ" : (_currentIndex == 1 ? "Thẻ của tôi" : "Cá Nhân"),
+          _currentIndex == 0 ? "Phòng của tôi" : (_currentIndex == 1 ? "Thẻ của tôi" : "Cá nhân"),
           style: const TextStyle(fontWeight: FontWeight.bold, color: Colors.white),
         ),
         backgroundColor: Colors.green,

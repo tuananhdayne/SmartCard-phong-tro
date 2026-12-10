@@ -34,7 +34,7 @@ class CardDialogs {
 
   /// Số dư thẻ: nằm trong chip => chỉ hiện khi thẻ đang cắm trong cây.
   static String balance(int? donViChip, bool inReader) =>
-      inReader && donViChip != null ? vnd(donViChip) : 'Cắm thẻ vào cây để xem';
+      inReader && donViChip != null ? vnd(donViChip) : 'Cắm thẻ để xem'; // ngắn: nằm cạnh số thẻ trên hình tấm thẻ
 
   static Color statusColor(String status) => switch (status) {
         'ACTIVE' => Colors.green,

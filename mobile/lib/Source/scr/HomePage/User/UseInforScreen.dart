@@ -130,7 +130,7 @@ class _UseInforScreenState extends State<UseInforScreen> {
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
                   decoration: BoxDecoration(color: Colors.green, borderRadius: BorderRadius.circular(12)),
-                  child: const Text("Khách Thuê", style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 12)),
+                  child: const Text("Khách thuê", style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 12)),
                 ),
                 const SizedBox(height: 30),
                 Container(
@@ -150,37 +150,32 @@ class _UseInforScreenState extends State<UseInforScreen> {
                     ],
                   ),
                 ),
-                const SizedBox(height: 40),
-                SizedBox(
-                  width: double.infinity,
-                  child: OutlinedButton.icon(
-                    style: OutlinedButton.styleFrom(
-                      padding: const EdgeInsets.symmetric(vertical: 14),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-                    ),
-                    onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const PerfLabScreen())),
-                    icon: const Icon(Icons.speed),
-                    label: const Text("Hiệu năng & Demo"),
-                  ),
-                ),
-                const SizedBox(height: 12),
-                SizedBox(
-                  width: double.infinity,
-                  child: ElevatedButton.icon(
-                    style: ElevatedButton.styleFrom(
-                      padding: const EdgeInsets.symmetric(vertical: 16),
-                      backgroundColor: Colors.red.shade400,
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-                      elevation: 2,
-                    ),
-                    onPressed: () async {
-                      await Security.logout();
-                      if (context.mounted) {
-                        Navigator.pushReplacement(context, MaterialPageRoute(builder: (context) => const LoginScreen()));
-                      }
-                    },
-                    icon: const Icon(Icons.logout, color: Colors.white),
-                    label: const Text("ĐĂNG XUẤT", style: TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold)),
+                const SizedBox(height: 20),
+                // Trước: nút "Hiệu năng & Demo" + nút "ĐĂNG XUẤT" đỏ đặc to nhất màn. Nay: danh sách như tab Cài đặt chủ trọ.
+                Container(
+                  decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(20)),
+                  clipBehavior: Clip.antiAlias,
+                  child: Material(
+                    color: Colors.white,
+                    child: Column(children: [
+                      ListTile(
+                        leading: const Icon(Icons.speed_outlined),
+                        title: const Text('Hiệu năng & dữ liệu demo'),
+                        trailing: const Icon(Icons.chevron_right),
+                        onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const PerfLabScreen())),
+                      ),
+                      const Divider(height: 1),
+                      ListTile(
+                        leading: const Icon(Icons.logout, color: Colors.red),
+                        title: const Text('Đăng xuất', style: TextStyle(color: Colors.red, fontWeight: FontWeight.w600)),
+                        onTap: () async {
+                          await Security.logout();
+                          if (context.mounted) {
+                            Navigator.pushReplacement(context, MaterialPageRoute(builder: (context) => const LoginScreen()));
+                          }
+                        },
+                      ),
+                    ]),
                   ),
                 ),
               ],
