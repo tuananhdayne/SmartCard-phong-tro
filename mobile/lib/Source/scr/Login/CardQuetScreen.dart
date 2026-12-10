@@ -83,7 +83,13 @@ class _CardQuetScreenState extends State<CardQuetScreen> {
       // 1–2 lần lỗi: bỏ qua (mạng chập chờn). Lỗi liên tục: báo trên màn chờ thay vì đứng chờ im lặng mãi.
       _pollFails++;
       if (_pollFails >= 3 && mounted) {
-        setState(() => _pollError = e.toString().replaceAll('Exception: ', ''));
+        // Lỗi mạng (server tắt, sai IP) => câu dễ hiểu; lỗi từ server (sai chữ ký, thiếu khóa…) giữ nguyên lý do
+        final raw = e.toString();
+        final mang = e is TimeoutException || raw.contains('SocketException') || raw.contains('ClientException') ||
+            raw.contains('Connection refused') || raw.contains('Connection closed');
+        setState(() => _pollError = mang
+            ? 'Kiểm tra máy chủ đã bật và điện thoại cùng mạng với máy chủ.'
+            : raw.replaceAll('Exception: ', ''));
       }
     } finally {
       _polling = false;
