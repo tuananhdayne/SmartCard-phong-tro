@@ -95,7 +95,7 @@ class _LockerScreenState extends State<LockerScreen> {
           for (final t in tenants)
             SimpleDialogOption(
               onPressed: () => Navigator.pop(ctx, t.tenantId),
-              child: Text('${t.fullName} • phòng ${t.roomNumber}'),
+              child: Text('${t.fullName} – phòng ${t.roomNumber}'),
             ),
           if (l.tenantId != null)
             SimpleDialogOption(
@@ -152,13 +152,20 @@ class _LockerScreenState extends State<LockerScreen> {
                     children: [
                       const Padding(
                         padding: EdgeInsets.only(bottom: 8),
-                        child: Text('Người thuê quẹt thẻ + PIN ở máy quẹt, bấm "Mở tủ bưu kiện" => chỉ mở đúng tủ được giao.',
+                        child: Text('Người thuê quẹt thẻ + PIN ở máy quẹt rồi bấm "Mở tủ nhận bưu kiện"; máy chỉ mở đúng tủ đã giao.',
                             style: TextStyle(color: Colors.blueGrey)),
                       ),
                       if (_items.isEmpty)
-                        const Padding(
-                          padding: EdgeInsets.only(top: 60),
-                          child: Center(child: Text('Chưa có tủ nào – bấm "Đăng ký tủ"')),
+                        Padding(
+                          padding: const EdgeInsets.only(top: 60),
+                          child: Column(children: [
+                            Icon(Icons.inventory_2_outlined, size: 56, color: Colors.blueGrey.shade200),
+                            const SizedBox(height: 12),
+                            const Text('Chưa có tủ nào', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
+                            const SizedBox(height: 4),
+                            Text('Bấm "Đăng ký tủ" để thêm tủ và giao cho người thuê',
+                                style: TextStyle(color: Colors.grey.shade600)),
+                          ]),
                         ),
                       for (final l in _items)
                         Card(
@@ -167,8 +174,9 @@ class _LockerScreenState extends State<LockerScreen> {
                               backgroundColor: l.tenantId == null ? Colors.grey.shade300 : Colors.indigo.shade100,
                               child: Text(l.lockerNumber, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
                             ),
-                            title: Text('Tủ ${l.lockerNumber} • ${l.propertyName}'),
-                            subtitle: Text(l.tenantName == null ? 'Trống' : 'Giao cho: ${l.tenantName}'),
+                            title: Text('Tủ ${l.lockerNumber}'),
+                            subtitle: Text('${l.propertyName}\n${l.tenantName == null ? 'Chưa giao – chạm để giao' : 'Giao cho ${l.tenantName}'}'),
+                            isThreeLine: true,
                             onTap: () => _assign(l),
                             trailing: IconButton(
                               tooltip: 'Xóa tủ',
@@ -229,11 +237,12 @@ class _AddLockerDialogState extends State<_AddLockerDialog> {
           DropdownButtonFormField<int?>(
             key: ValueKey(_prop.propertyId),
             initialValue: _tenantId,
-            decoration: const InputDecoration(labelText: 'Giao cho người thuê (không bắt buộc)'),
+            isExpanded: true,
+            decoration: const InputDecoration(labelText: 'Giao cho người thuê', helperText: 'Không bắt buộc, giao sau cũng được'),
             items: [
               const DropdownMenuItem<int?>(value: null, child: Text('— Để trống —')),
               for (final t in widget.chuaCoTu(_prop.propertyId))
-                DropdownMenuItem<int?>(value: t.tenantId, child: Text('${t.fullName} • P.${t.roomNumber}')),
+                DropdownMenuItem<int?>(value: t.tenantId, child: Text('${t.fullName} – phòng ${t.roomNumber}', overflow: TextOverflow.ellipsis)),
             ],
             onChanged: (v) => setState(() => _tenantId = v),
           ),
