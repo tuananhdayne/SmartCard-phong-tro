@@ -16,6 +16,7 @@ import java.util.function.Supplier;
 public class KioskController {
 
     private final KioskService service;
+    private final com.example.QLPT.TheThongMinh.MayQuet.MayQuetService mayQuet;
 
     @GetMapping("/poll")
     public ResponseEntity<?> poll(@RequestParam(defaultValue = "0") long afterTapId) {
@@ -29,7 +30,11 @@ public class KioskController {
 
     @PostMapping("/read-chip")
     public ResponseEntity<?> readChip(@jakarta.validation.Valid @RequestBody KioskDTO.ReadChipRequest req) {
-        return run(() -> service.readChip(req));
+        return run(() -> {
+            KioskDTO.ReadChipResponse r = service.readChip(req);
+            mayQuet.dongBoChip(req.getCardUid()); // ghi khóa / ủy quyền offline mới xuống chip (như máy quẹt C#)
+            return r;
+        });
     }
 
     @PostMapping("/access")

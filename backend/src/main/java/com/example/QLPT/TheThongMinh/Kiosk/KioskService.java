@@ -30,7 +30,9 @@ public class KioskService {
     private final CardWalletService walletService;
     private final com.example.QLPT.TheThongMinh.TuBuuKien.ParcelLockerService lockerService;
 
-    private final AtomicLong tapSeq = new AtomicLong(0);
+    // Bắt đầu từ thời điểm khởi động (ms) thay vì 0: server khởi động lại thì mã lượt quẹt vẫn lớn hơn mã cũ,
+    // kiosk đang mở (đang chờ tapId > số cũ) không bị "điếc" cho tới khi mở lại màn.
+    private final AtomicLong tapSeq = new AtomicLong(System.currentTimeMillis());
     private volatile long latestTapId = 0;
     private volatile String latestTapUid = null;
     private volatile long latestTapAt = 0;
@@ -116,9 +118,18 @@ public class KioskService {
         String action = (req.getAction() == null || req.getAction().isBlank()) ? "DOOR_IN" : req.getAction();
         String device = (req.getDeviceId() == null || req.getDeviceId().isBlank()) ? "KIOSK-TERMINAL" : req.getDeviceId();
         // Tủ bưu kiện: chỉ chủ thẻ đã được chủ trọ giao tủ mới mở được (và chỉ đúng tủ đó)
-        if ("LOCKER_OPEN".equalsIgnoreCase(action) && lockerService.lockerOf(card) == null)
+        String locker = "LOCKER_OPEN".equalsIgnoreCase(action) ? lockerService.lockerOf(card) : null;
+        if ("LOCKER_OPEN".equalsIgnoreCase(action) && locker == null)
             throw new IllegalArgumentException("Bạn chưa được chủ trọ giao tủ bưu kiện");
-        return gatewayService.swipeViaBridge(card, action, device, req.getPin(), req.getNote());
+        String note = locker == null ? req.getNote()
+                : "Tủ " + locker + (req.getNote() == null || req.getNote().isBlank() ? "" : " – " + req.getNote().trim());
+        CardGatewayDTO.VerifyResponse r = gatewayService.swipeViaBridge(card, action, device, req.getPin(), note);
+        // Như cây quẹt C# (MayQuetService): báo đúng SỐ TỦ – trước kiosk chỉ báo "tủ bưu kiện phòng 101"
+        if (locker != null && Boolean.TRUE.equals(r.getGranted())) {
+            r.setLockerNumber(locker);
+            r.setMessage("Đã mở tủ bưu kiện số " + locker);
+        }
+        return r;
     }
 
     /** Bước 2C: Yêu cầu gửi OTP 6 số về app người thuê để giao dịch ví tại trạm. */

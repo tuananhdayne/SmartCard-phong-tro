@@ -102,7 +102,7 @@ class _MaChungBannerState extends State<MaChungBanner> {
                       Text(
                         daCo
                             ? 'Người thuê nhập mã này khi máy quẹt mất kết nối server'
-                                '${_gio(_st!['updatedAt']) == null ? '' : ' • đổi lúc ${_gio(_st!['updatedAt'])}'}'
+                                '${_gio(_st!['updatedAt']) == null ? '' : ', đổi lúc ${_gio(_st!['updatedAt'])}'}'
                             : 'Chưa có mã thì khi mất server, máy quẹt không mở được cổng và tủ',
                         style: TextStyle(fontSize: 12, color: Colors.grey.shade700),
                       ),
@@ -209,7 +209,7 @@ class _DoorCodeDialogState extends State<DoorCodeDialog> {
             Text(
                 daCo
                     ? 'Mã đang dùng: ${maCu == null ? '(không xem được – đặt từ bản cũ)' : (_an ? '•' * maCu.length : maCu)}'
-                        ' • phiên bản ${_status!['version']}${luc == null ? '' : ' • đổi lúc $luc'}'
+                        ', phiên bản ${_status!['version']}${luc == null ? '' : ', đổi lúc $luc'}'
                     : 'Chưa đặt mã chung – khi mất server cây quẹt sẽ khóa các chức năng chung',
                 style: TextStyle(fontWeight: FontWeight.w600, color: daCo ? Colors.green.shade800 : Colors.red)),
           TextField(

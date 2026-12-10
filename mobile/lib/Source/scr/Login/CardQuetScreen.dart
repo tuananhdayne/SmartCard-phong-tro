@@ -1,6 +1,7 @@
 // Đường dẫn: lib/Source/scr/Login/CardQuetScreen.dart
 
 import 'package:qlpt_frontend/Source/scr/widgets/Motion.dart';
+import 'package:qlpt_frontend/Source/scr/widgets/TopToast.dart';
 import 'dart:async';
 import 'dart:typed_data';
 import 'package:flutter/material.dart';
@@ -18,6 +19,11 @@ class CardQuetScreen extends StatefulWidget {
 
 class _CardQuetScreenState extends State<CardQuetScreen> {
   final _moneyFmt = NumberFormat.currency(locale: 'vi_VN', symbol: 'đ');
+
+  /// Ví trên chip tính theo ĐƠN VỊ 1.000đ (như server MayQuetService.DON_VI và CardDialogs.vnd).
+  /// Trước đây kiosk hiển thị / gửi thẳng số đơn vị: số dư 100.000đ hiện "100 đ", ô "5000" trừ 5.000.000đ.
+  static const int _donVi = 1000;
+  String _vnd(int donViChip) => _moneyFmt.format(donViChip * _donVi);
   final TextEditingController _pinCtrl = TextEditingController();
 
   bool _loading = false;
@@ -99,13 +105,7 @@ class _CardQuetScreenState extends State<CardQuetScreen> {
 
   void _toast(String msg, {bool error = false}) {
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(msg),
-        backgroundColor: error ? Colors.red.shade700 : Colors.green.shade700,
-        behavior: SnackBarBehavior.floating,
-      ),
-    );
+    TopToast.show(context, msg, error ? Colors.red.shade700 : Colors.green.shade700);
   }
 
   /// Xác thực PIN & đọc dữ liệu giải mã AES trên chip.
@@ -153,7 +153,8 @@ class _CardQuetScreenState extends State<CardQuetScreen> {
       );
       if (mounted) ResultFlash.show(context, ok: res.granted, message: res.message); // thấy được từ xa
     } catch (e) {
-      _toast(e.toString().replaceFirst('Exception: ', ''), error: true);
+      // Server từ chối (vd. chưa được giao tủ) cũng là kết quả "không mở" -> cùng kiểu ✗ giữa màn, không phải snackbar đáy
+      if (mounted) ResultFlash.show(context, ok: false, message: e.toString().replaceFirst('Exception: ', ''));
     } finally {
       if (mounted) setState(() => _loading = false);
     }
@@ -164,22 +165,41 @@ class _CardQuetScreenState extends State<CardQuetScreen> {
     final amountCtrl = TextEditingController(text: '5000');
     final descCtrl = TextEditingController(text: 'Thanh toán giặt sấy');
 
-    final confirmed = await showDialog<bool>(
+    String? amountError;
+    // Kiểm tra ngay trong hộp thoại: sai thì báo dưới ô số tiền, hộp thoại không đóng (trước: đóng rồi mới báo lỗi)
+    int? checkAmount() {
+      final v = int.tryParse(amountCtrl.text.replaceAll(RegExp(r'[^0-9]'), '')) ?? 0;
+      if (v <= 0 || v % _donVi != 0) {
+        amountError = 'Số tiền phải là số dương, tròn nghìn (ví dụ 5000)';
+        return null;
+      }
+      if (v ~/ _donVi > _balance) {
+        amountError = 'Số dư không đủ (còn ${_vnd(_balance)})';
+        return null;
+      }
+      amountError = null;
+      return v;
+    }
+
+    final vnd = await showDialog<int>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Thanh Toán Dịch Vụ Bằng Thẻ'),
+      builder: (ctx) => StatefulBuilder(builder: (ctx, setD) => AlertDialog(
+        title: const Text('Thanh toán bằng ví trên thẻ'),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Text('Số dư hiện tại: ${_moneyFmt.format(_balance)}',
-                style: const TextStyle(fontWeight: FontWeight.bold, color: Colors.green)),
+            Text('Số dư hiện tại: ${_vnd(_balance)}',
+                style: TextStyle(fontWeight: FontWeight.bold, color: _balance > 0 ? Colors.green : Colors.orange.shade800)),
             const SizedBox(height: 12),
             TextField(
               controller: amountCtrl,
               keyboardType: TextInputType.number,
-              decoration: const InputDecoration(
-                labelText: 'Số tiền cần thanh toán',
-                border: OutlineInputBorder(),
+              onChanged: (_) { if (amountError != null) setD(() => amountError = null); },
+              decoration: InputDecoration(
+                labelText: 'Số tiền cần thanh toán (đồng)',
+                helperText: 'Tròn nghìn, ví dụ 5000',
+                errorText: amountError,
+                border: const OutlineInputBorder(),
               ),
             ),
             const SizedBox(height: 10),
@@ -188,7 +208,7 @@ class _CardQuetScreenState extends State<CardQuetScreen> {
               children: [2000, 5000, 10000, 20000].map((v) {
                 return ActionChip(
                   label: Text(_moneyFmt.format(v)),
-                  onPressed: () => amountCtrl.text = v.toString(),
+                  onPressed: () => setD(() { amountCtrl.text = v.toString(); amountError = null; }),
                 );
               }).toList(),
             ),
@@ -203,21 +223,21 @@ class _CardQuetScreenState extends State<CardQuetScreen> {
           ],
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Hủy')),
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Hủy')),
           ElevatedButton(
-            onPressed: () => Navigator.pop(ctx, true),
+            onPressed: () {
+              final v = checkAmount();
+              if (v == null) { setD(() {}); return; }
+              Navigator.pop(ctx, v);
+            },
             child: const Text('Gửi mã OTP'),
           ),
         ],
-      ),
+      )),
     );
 
-    if (confirmed != true || !mounted) return;
-    final amount = int.tryParse(amountCtrl.text.trim()) ?? 0;
-    if (amount <= 0) {
-      _toast('Số tiền không hợp lệ', error: true);
-      return;
-    }
+    if (vnd == null || !mounted) return;
+    final amount = vnd ~/ _donVi; // gửi server theo đơn vị chip
 
     setState(() => _loading = true);
     WalletOtpTicket ticket;
@@ -237,7 +257,7 @@ class _CardQuetScreenState extends State<CardQuetScreen> {
       context: context,
       barrierDismissible: false,
       builder: (ctx) => AlertDialog(
-        title: const Text('Nhập Mã Xác Nhận OTP'),
+        title: const Text('Nhập mã OTP'),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -246,6 +266,7 @@ class _CardQuetScreenState extends State<CardQuetScreen> {
             const SizedBox(height: 12),
             TextField(
               controller: otpCtrl,
+              autofocus: true, // trước không tự focus: người dùng gõ mã mà không vào ô nào
               keyboardType: TextInputType.number,
               maxLength: 6,
               textAlign: TextAlign.center,
@@ -269,6 +290,10 @@ class _CardQuetScreenState extends State<CardQuetScreen> {
     );
 
     if (payOk != true || !mounted) return;
+    if (!RegExp(r'^\d{6}$').hasMatch(otpCtrl.text.trim())) {
+      _toast('Mã OTP gồm 6 chữ số – bấm thanh toán lại để nhận mã mới', error: true);
+      return;
+    }
     setState(() => _loading = true);
     try {
       final result = await CardQuetAPI.executeWallet(
@@ -281,11 +306,12 @@ class _CardQuetScreenState extends State<CardQuetScreen> {
       );
       if (!mounted) return;
       setState(() => _balance = result.balance);
-      _toast(
-        result.macValid
-            ? 'Thanh toán thành công! Số dư mới: ${_moneyFmt.format(result.balance)}'
-            : 'Cảnh báo: Chữ ký biên lai từ chip không hợp lệ!',
-        error: !result.macValid,
+      ResultFlash.show(
+        context,
+        ok: result.macValid,
+        message: result.macValid
+            ? 'Đã thanh toán – số dư còn ${_vnd(result.balance)}'
+            : 'Chữ ký biên lai từ chip không hợp lệ',
       );
     } catch (e) {
       _toast(e.toString().replaceFirst('Exception: ', ''), error: true);
@@ -456,7 +482,7 @@ class _CardQuetScreenState extends State<CardQuetScreen> {
                 borderRadius: BorderRadius.circular(20),
               ),
               child: Text(
-                'ĐÃ NHẬN THẺ • UID: ${s.cardUid}',
+                'Đã nhận thẻ – UID ${s.cardUid}',
                 style: TextStyle(
                   color: s.usable ? Colors.greenAccent : Colors.redAccent,
                   fontWeight: FontWeight.bold,
@@ -506,7 +532,7 @@ class _CardQuetScreenState extends State<CardQuetScreen> {
                 textAlign: TextAlign.center,
                 style: const TextStyle(color: Colors.white, fontSize: 24, letterSpacing: 8),
                 decoration: InputDecoration(
-                  hintText: 'NHẬP PIN THẺ',
+                  hintText: 'Nhập PIN thẻ',
                   hintStyle: const TextStyle(color: Colors.white38, fontSize: 15, letterSpacing: 2),
                   counterText: '',
                   filled: true,
@@ -537,7 +563,7 @@ class _CardQuetScreenState extends State<CardQuetScreen> {
                     child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2.5),
                   )
                       : const Text(
-                    'XÁC NHẬN PIN',
+                    'Xác nhận PIN',
                     style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold),
                   ),
                 ),
@@ -598,7 +624,7 @@ class _CardQuetScreenState extends State<CardQuetScreen> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         const Text(
-                          'ĐÃ XÁC THỰC CHIP',
+                          'Đã xác thực chip',
                           style: TextStyle(color: Colors.greenAccent, fontSize: 11, fontWeight: FontWeight.bold),
                         ),
                         const SizedBox(height: 4),
@@ -659,7 +685,7 @@ class _CardQuetScreenState extends State<CardQuetScreen> {
                 children: [
                   const Text('Số dư ví trên chip:', style: TextStyle(color: Colors.white70)),
                   Text(
-                    _moneyFmt.format(_balance),
+                    _vnd(_balance),
                     style: const TextStyle(
                       color: Colors.amberAccent,
                       fontSize: 20,

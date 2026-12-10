@@ -50,7 +50,11 @@ class ResidentCardView extends StatelessWidget {
         : const [Color(0xFF1B5E20), Color(0xFF43A047)];
     final statusText = c.expired ? 'Hết hạn' : CardDialogs.statusLabel(c.status);
 
-    return AspectRatio(
+    // Giới hạn bề ngang: trên tablet thẻ từng giãn hết màn (cao ~1000px), đẩy các nút xuống dưới.
+    return Center(
+      child: ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 460),
+      child: AspectRatio(
       aspectRatio: 1.586, // tỉ lệ thẻ ngân hàng chuẩn ISO 7810
       child: Container(
         padding: const EdgeInsets.all(16),
@@ -89,7 +93,7 @@ class ResidentCardView extends StatelessWidget {
                     if (an)
                       _line(Icons.lock, 'Đọc chip + PIN để xem')
                     else if (chip != null) ...[
-                      _line(Icons.meeting_room, 'Phòng ${chip!.roomNumber ?? '—'}${chip!.propertyName == null ? '' : ' • ${chip!.propertyName}'}'),
+                      _line(Icons.meeting_room, 'Phòng ${chip!.roomNumber ?? '—'}${chip!.propertyName == null ? '' : ', ${chip!.propertyName}'}'),
                       if (chip!.dateOfBirth != null) _line(Icons.cake, chip!.dateOfBirth!),
                       _line(Icons.event, 'HSD ${chip!.expiryDate ?? '—'}'),
                     ] else ...[
@@ -130,6 +134,8 @@ class ResidentCardView extends StatelessWidget {
             ]),
           ]),
         ),
+      ),
+      ),
       ),
     );
   }

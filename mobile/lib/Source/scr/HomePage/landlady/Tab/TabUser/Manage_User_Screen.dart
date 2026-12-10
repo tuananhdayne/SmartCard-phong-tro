@@ -277,7 +277,7 @@ class _ManageUserScreenState extends State<ManageUserScreen> {
 
           return AlertDialog(
             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-            title: Text(isEditMode ? "Sửa thông tin Khách" : "Thêm Khách mới",
+            title: Text(isEditMode ? "Sửa thông tin khách" : "Thêm khách mới",
                 style: const TextStyle(color: Colors.blueAccent, fontWeight: FontWeight.bold)),
             content: SingleChildScrollView(
               child: Column(
@@ -416,7 +416,7 @@ class _ManageUserScreenState extends State<ManageUserScreen> {
                     _showSnackBar("Lỗi: ${_errMsg(e)}", Colors.red);
                   }
                 },
-                child: Text(isEditMode ? "CẬP NHẬT" : "LƯU TÀI KHOẢN", style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+                child: Text(isEditMode ? "Cập nhật" : "Lưu tài khoản", style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
               ),
             ],
           );
@@ -592,17 +592,17 @@ class _ManageUserScreenState extends State<ManageUserScreen> {
                 final usage = isElec ? summary.electricUsage! : summary.waterUsage!;
                 final total = isElec ? summary.electricTotal! : summary.waterTotal!;
                 listed += total;
-                rows.add(line("• ${svc.serviceName}: $usage ${svc.unit} × ${formatCurrency.format(svc.appliedPrice)}", total));
+                rows.add(line("${svc.serviceName}: $usage ${svc.unit} × ${formatCurrency.format(svc.appliedPrice)}", total));
               } else if (n.contains('điện') || n.contains('nước')) {
                 // Chưa chốt số kỳ này: chỉ biết đơn giá
-                rows.add(line("• ${svc.serviceName}: ${formatCurrency.format(svc.appliedPrice)} / ${svc.unit} (chưa chốt số)", 0));
+                rows.add(line("${svc.serviceName}: ${formatCurrency.format(svc.appliedPrice)} / ${svc.unit} (chưa chốt số)", 0));
               } else {
                 listed += svc.appliedPrice;
-                rows.add(line("• ${svc.serviceName} (${svc.unit})", svc.appliedPrice));
+                rows.add(line("${svc.serviceName} (${svc.unit})", svc.appliedPrice));
               }
             }
             final rest = summary.totalAmount - listed;
-            if (summary.totalAmount > 0 && rest > 0.5) rows.insert(0, line("• Tiền phòng & phí khác", rest));
+            if (summary.totalAmount > 0 && rest > 0.5) rows.insert(0, line("Tiền phòng & phí khác", rest));
             return rows;
           }(),
 

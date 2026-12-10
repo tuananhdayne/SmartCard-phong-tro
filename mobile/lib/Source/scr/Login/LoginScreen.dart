@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:qlpt_frontend/Source/scr/widgets/Readable.dart';
 import 'package:qlpt_frontend/Source/scr/HomePage/User/UseScreen.dart';
 import 'package:qlpt_frontend/Source/scr/Login/CardQuetScreen.dart';
 import 'package:qlpt_frontend/Source/scr/Login/RegisterScreen.dart';
@@ -88,7 +89,7 @@ class _LoginScreenState extends State<LoginScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: Colors.white,
-      body: SafeArea(
+      body: Readable(maxWidth: Readable.form, child: SafeArea(
         child: SingleChildScrollView(
           padding: const EdgeInsets.symmetric(horizontal: 24.0, vertical: 40.0),
           child: Column(
@@ -277,7 +278,7 @@ class _LoginScreenState extends State<LoginScreen> {
             ],
           ),
         ),
-      ),
+      )),
     );
   }
 }

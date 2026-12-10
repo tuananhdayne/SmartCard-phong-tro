@@ -17,7 +17,8 @@ class TopToast {
         left: 16,
         right: 16,
         bottom: 24 + MediaQuery.of(ctx).viewInsets.bottom + MediaQuery.of(ctx).padding.bottom,
-        child: Material(
+        // Web / tablet: không trải hết bề ngang cửa sổ (tối đa 560, căn giữa)
+        child: Center(child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 560), child: Material(
           color: Colors.transparent,
           child: GestureDetector(
             onTap: hide,
@@ -31,7 +32,7 @@ class TopToast {
               child: Text(message, style: const TextStyle(color: Colors.white, fontSize: 15)),
             ),
           ),
-        ),
+        ))),
       ),
     );
     _current = entry;

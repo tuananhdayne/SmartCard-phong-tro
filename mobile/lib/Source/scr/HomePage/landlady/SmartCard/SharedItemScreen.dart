@@ -4,6 +4,7 @@
 // Người thuê mượn / trả ở máy quẹt bằng cách CHỌN trong danh sách này (thẻ + PIN).
 
 import 'package:flutter/material.dart';
+import 'package:qlpt_frontend/Source/scr/widgets/Readable.dart';
 import 'package:flutter/services.dart';
 import 'package:qlpt_frontend/Source/api/SmartCard/SharedItemAPI.dart';
 
@@ -98,7 +99,7 @@ class _SharedItemScreenState extends State<SharedItemScreen> {
           icon: const Icon(Icons.add),
           label: const Text('Thêm đồ'),
         ),
-        body: _loading
+        body: Readable(maxWidth: Readable.page, child: _loading
             ? const Center(child: CircularProgressIndicator())
             : _error != null
                 ? Center(child: Text(_error!, style: const TextStyle(color: Colors.red)))
@@ -115,7 +116,7 @@ class _SharedItemScreenState extends State<SharedItemScreen> {
                         for (final g in _groups) _group(g),
                       ],
                     ),
-                  ),
+                  )),
       );
 
   Widget _group(SharedItemGroup g) => Card(
@@ -140,7 +141,7 @@ class _SharedItemScreenState extends State<SharedItemScreen> {
           child: Text('${it.available}', style: TextStyle(color: it.available > 0 ? Colors.teal : Colors.orange)),
         ),
         title: Text(it.name),
-        subtitle: Text('Còn ${it.available} / ${it.quantity}${it.borrowed > 0 ? ' • đang mượn ${it.borrowed}' : ''}'),
+        subtitle: Text('Còn ${it.available} / ${it.quantity}${it.borrowed > 0 ? ', đang mượn ${it.borrowed}' : ''}'),
         trailing: Row(mainAxisSize: MainAxisSize.min, children: [
           IconButton(tooltip: 'Sửa', icon: const Icon(Icons.edit), onPressed: () => _edit(it)),
           IconButton(tooltip: 'Xóa', icon: const Icon(Icons.delete_outline, color: Colors.red), onPressed: () => _delete(it)),

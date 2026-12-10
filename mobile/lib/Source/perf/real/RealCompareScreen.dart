@@ -7,6 +7,7 @@
 // Cùng bài đo này chạy được từ PC: tools/real_bench.ps1 (run_frontend.bat mục 3).
 
 import 'package:flutter/material.dart';
+import 'package:qlpt_frontend/Source/scr/widgets/Readable.dart';
 import 'package:flutter/services.dart';
 import 'package:qlpt_frontend/Source/api/Demo/DemoAPI.dart';
 
@@ -94,7 +95,7 @@ class _RealCompareScreenState extends State<RealCompareScreen> {
           ),
         ],
       ),
-      body: ValueListenableBuilder<List<BenchRun>>(
+      body: Readable(maxWidth: Readable.page, child: ValueListenableBuilder<List<BenchRun>>(
         valueListenable: RealBench.runs,
         builder: (context, _, __) => ListView(padding: const EdgeInsets.all(12), children: [
           _dataCard(),
@@ -102,7 +103,7 @@ class _RealCompareScreenState extends State<RealCompareScreen> {
           ..._results(),
           _rejectedCard(),
         ]),
-      ),
+      )),
     );
   }
 

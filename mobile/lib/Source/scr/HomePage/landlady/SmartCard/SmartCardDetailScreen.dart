@@ -9,6 +9,8 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
+import 'package:qlpt_frontend/Source/scr/widgets/Motion.dart';
+import 'package:qlpt_frontend/Source/scr/widgets/Readable.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:qlpt_frontend/Source/api/SmartCard/SmartCardAPI.dart';
 import 'package:qlpt_frontend/Source/api/SmartCard/SmartCardDTO.dart';
@@ -132,12 +134,12 @@ class _SmartCardDetailScreenState extends State<SmartCardDetailScreen> {
         if (r == null || !mounted) return;
         widget.item.value = widget.item.value.copyWith(lastKnownBalance: r.balance);
         setState(() => _historyToken++);
-        CardDialogs.toast(
-          context,
-          'Đã nạp ${CardDialogs.vnd(ticket.amount)} • Số dư ${CardDialogs.vnd(r.balance)}'
-          '${r.macValid ? '' : ' – chữ ký chip KHÔNG hợp lệ!'}',
-          error: !r.macValid,
-        );
+        final kq = 'Đã nạp ${CardDialogs.vnd(ticket.amount)}\nSố dư ${CardDialogs.vnd(r.balance)}';
+        if (r.macValid) {
+          ResultFlash.show(context, ok: true, message: kq); // dấu ✓ giữa màn, như kiosk
+        } else {
+          CardDialogs.toast(context, '$kq – chữ ký chip không hợp lệ', error: true);
+        }
         return;
       } catch (e) {
         if (!mounted) return;
@@ -170,7 +172,7 @@ class _SmartCardDetailScreenState extends State<SmartCardDetailScreen> {
       _chipImg = img;
     });
     CardDialogs.toast(context,
-        r.matchesServer ? 'Đã đọc chip – dữ liệu khớp server' : 'Đã đọc chip – KHÔNG khớp server, nên ghi lại xuống thẻ',
+        r.matchesServer ? 'Đã đọc chip – dữ liệu khớp server' : 'Đã đọc chip – không khớp server, nên ghi lại xuống thẻ',
         error: !r.matchesServer);
   }
 
@@ -296,13 +298,13 @@ class _SmartCardDetailScreenState extends State<SmartCardDetailScreen> {
           ),
         ],
       ),
-      body: Stack(children: [
+      body: Readable(maxWidth: Readable.page, child: Stack(children: [
         _body(),
         if (_busy)
           const Positioned.fill(
             child: ColoredBox(color: Color(0x33000000), child: Center(child: CircularProgressIndicator())),
           ),
-      ]),
+      ])),
     );
   }
 
@@ -356,11 +358,11 @@ class _SmartCardDetailScreenState extends State<SmartCardDetailScreen> {
                   onTap: usable ? _wallet : null,
                 ),
               ]),
-              _section('Chip & PIN', 'Thẻ phải đang cắm ở đầu đọc • thao tác ghi thẻ cần PIN người thuê', [
+              _section('Chip & PIN', 'Thẻ phải đang cắm ở đầu đọc. Thao tác ghi thẻ cần PIN người thuê.', [
                 if (c.chipSyncPending)
                   Padding(
                     padding: const EdgeInsets.only(bottom: 8),
-                    child: Text('⚠ Hồ sơ người thuê đã đổi nhưng chưa ghi được xuống thẻ – bấm "Ghi lại xuống thẻ".',
+                    child: Text('Thông tin ghi trên chip đã đổi (hồ sơ người thuê hoặc tủ bưu kiện) – cắm thẻ, bấm "Ghi lại xuống thẻ".',
                         style: TextStyle(color: Colors.orange.shade800)),
                   ),
                 Wrap(spacing: 8, runSpacing: 8, children: [
@@ -381,7 +383,7 @@ class _SmartCardDetailScreenState extends State<SmartCardDetailScreen> {
                   ),
                 ])
               else
-                _section('Thông tin (đọc từ chip)', _chip!.matchesServer ? 'Khớp với dữ liệu server' : '⚠ KHÔNG khớp server – nên "Ghi lại xuống thẻ"', [
+                _section('Thông tin (đọc từ chip)', _chip!.matchesServer ? 'Khớp với dữ liệu server' : 'Không khớp server – nên "Ghi lại xuống thẻ"', [
                   if (_chipImg != null)
                     Padding(
                       padding: const EdgeInsets.only(bottom: 8),
@@ -411,7 +413,7 @@ class _SmartCardDetailScreenState extends State<SmartCardDetailScreen> {
                   _row('Email', _chip!.tenantEmail),
                   _row('Lần dùng cuối', CardDialogs.dateTime(c.lastSeenAt)),
                   _row('Card UID', c.cardUid),
-                  _row('Phiên bản', 'info v${c.infoVersion} • ảnh v${c.photoVersion}'),
+                  _row('Phiên bản', 'thông tin v${c.infoVersion}, ảnh v${c.photoVersion}'),
                   if (!c.photoAvailable && _detail?.photoPurgedAt != null) _row('Ảnh', 'Đã hết hạn lưu trữ trên server'),
                 ], trailing: Row(mainAxisSize: MainAxisSize.min, children: [
                   IconButton(tooltip: 'Sửa thông tin', icon: const Icon(Icons.edit), onPressed: c.isRevoked ? null : _editInfo),
@@ -615,7 +617,7 @@ class CardLogTile extends StatelessWidget {
           if (log.deviceId != null) log.deviceId!,
           if (!log.granted && log.reason != null) log.reason!,
           if (log.note != null) log.note!,
-        ].join(' • ')),
+        ].join(', ')),
       );
 }
 
@@ -629,8 +631,8 @@ class CardTransactionTile extends StatelessWidget {
   Widget build(BuildContext context) => ListTile(
         dense: true,
         leading: Icon(tx.isCredit ? Icons.arrow_downward : Icons.arrow_upward, color: tx.isCredit ? Colors.green : Colors.orange),
-        title: Text('${tx.isCredit ? '+' : '-'}${CardDialogs.vnd(tx.amount)}  •  Số dư ${CardDialogs.vnd(tx.balanceAfter)}'),
-        subtitle: Text('${CardDialogs.dateTime(tx.createdAt)}${tx.description == null ? '' : ' • ${tx.description}'}'),
+        title: Text('${tx.isCredit ? '+' : '-'}${CardDialogs.vnd(tx.amount)}, số dư ${CardDialogs.vnd(tx.balanceAfter)}'),
+        subtitle: Text('${CardDialogs.dateTime(tx.createdAt)}${tx.description == null ? '' : ' – ${tx.description}'}'),
         trailing: Icon(tx.macValid ? Icons.verified_user : Icons.gpp_bad, size: 18, color: tx.macValid ? Colors.green : Colors.red),
       );
 }

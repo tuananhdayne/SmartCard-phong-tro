@@ -39,6 +39,7 @@ public class ServiceRoomService {
     private final FcmNotificationService fcmNotificationService;
     private final com.example.QLPT.Security.KiemQuyenSoHuu soHuu; // phòng / dịch vụ / hóa đơn phải của mình
     private final com.example.QLPT.Config.Media.MediaStorageService media; // kiểm tra + mã hóa lại ảnh công tơ
+    private final com.example.QLPT.Repository.InvoiceDetailRepository invoiceDetailRepository; // đơn giá chốt theo từng kỳ
 
     /** Giá dịch vụ riêng của phòng: không âm, tối đa 100 triệu/kỳ (chặn gõ nhầm số 0). */
     static final BigDecimal MAX_SERVICE_PRICE = new BigDecimal("100000000");
@@ -372,11 +373,13 @@ public class ServiceRoomService {
         BigDecimal waterTotal = waterPrice.multiply(BigDecimal.valueOf(waterUsage));
 
         BigDecimal otherServicesTotal = BigDecimal.ZERO;
+        java.util.Map<String, BigDecimal> otherServices = new java.util.LinkedHashMap<>(); // lưu vào invoice_details
         for (RoomService rs : roomServices) {
             String sName = rs.getService().getName().toLowerCase();
             if (!sName.contains("điện") && !sName.contains("nước") && !sName.contains("phòng")) {
                 BigDecimal currentPrice = rs.getCustomPrice() != null ? rs.getCustomPrice() : rs.getService().getDefaultPrice();
                 otherServicesTotal = otherServicesTotal.add(currentPrice);
+                otherServices.merge(rs.getService().getName(), currentPrice, BigDecimal::add);
             }
         }
 
@@ -441,6 +444,7 @@ public class ServiceRoomService {
                 invoice.setUpdatedAt(LocalDateTime.now());
             }
             invoiceRepository.save(invoice);
+            luuChiTiet(invoice, room.getBasePrice(), electricTotal, waterTotal, otherServices);
             if (contract.getTenant().getFcmToken() != null) {
                 fcmNotificationService.sendPushNotification(
                         contract.getTenant().getFcmToken(),
@@ -461,6 +465,27 @@ public class ServiceRoomService {
                 .grandTotal(grandTotal)
                 .meterImageUrl(imageUrl)
                 .build();
+    }
+
+    /** Tên khoản trong invoice_details – màn người thuê đọc lại đúng các tên này. */
+    public static final String CT_PHONG = "Tiền phòng", CT_DIEN = "Điện", CT_NUOC = "Nước";
+
+    /**
+     * Lưu số tiền từng khoản lúc chốt (D5): trước đây màn người thuê tính lại theo GIÁ HIỆN TẠI nên chủ trọ đổi giá
+     * xong thì chi tiết hóa đơn cũ không còn cộng ra đúng tổng. Chốt lại cùng kỳ => thay toàn bộ chi tiết cũ.
+     */
+    private void luuChiTiet(Invoice invoice, BigDecimal phong, BigDecimal dien, BigDecimal nuoc,
+                            java.util.Map<String, BigDecimal> khac) {
+        invoiceDetailRepository.deleteByInvoiceId(invoice.getId());
+        LocalDateTime now = LocalDateTime.now();
+        List<com.example.QLPT.Enity.InvoiceDetail> ds = new java.util.ArrayList<>();
+        java.util.function.BiConsumer<String, BigDecimal> them = (ten, tien) -> ds.add(com.example.QLPT.Enity.InvoiceDetail.builder()
+                .invoice(invoice).description(ten).amount(tien == null ? BigDecimal.ZERO : tien).createdAt(now).build());
+        them.accept(CT_PHONG, phong);
+        them.accept(CT_DIEN, dien);
+        them.accept(CT_NUOC, nuoc);
+        khac.forEach(them);
+        invoiceDetailRepository.saveAll(ds);
     }
 
     private BigDecimal updateAndGetPrice(List<RoomService> services, String serviceName, BigDecimal newPrice) {
