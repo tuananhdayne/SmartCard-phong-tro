@@ -356,7 +356,7 @@ class _SmartCardDetailScreenState extends State<SmartCardDetailScreen> {
                   onTap: usable ? _wallet : null,
                 ),
               ]),
-              _section('Chip & PIN', 'Thẻ phải đang cắm ở đầu đọc • thao tác ghi thẻ cần PIN người thuê', [
+              _section('Chip & PIN', 'Thẻ phải đang cắm ở đầu đọc. Thao tác ghi thẻ cần PIN người thuê.', [
                 if (c.chipSyncPending)
                   Padding(
                     padding: const EdgeInsets.only(bottom: 8),
