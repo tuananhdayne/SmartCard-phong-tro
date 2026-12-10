@@ -1,6 +1,7 @@
 // Đường dẫn: lib/Source/scr/HomePage/landlady/Tab/TabUser/Manage_User_Screen.dart
 
 import 'dart:convert';
+import 'package:qlpt_frontend/Source/scr/widgets/TopToast.dart';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
@@ -94,7 +95,7 @@ class _ManageUserScreenState extends State<ManageUserScreen> {
 
   void _showSnackBar(String message, Color color) {
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message), backgroundColor: color, behavior: SnackBarBehavior.floating));
+    TopToast.show(context, message, color); // nằm trên dialog/bottom sheet, không bị che
   }
 
   // ===========================================================================
