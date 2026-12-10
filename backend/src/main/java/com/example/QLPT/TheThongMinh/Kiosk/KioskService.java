@@ -30,7 +30,9 @@ public class KioskService {
     private final CardWalletService walletService;
     private final com.example.QLPT.TheThongMinh.TuBuuKien.ParcelLockerService lockerService;
 
-    private final AtomicLong tapSeq = new AtomicLong(0);
+    // Bắt đầu từ thời điểm khởi động (ms) thay vì 0: server khởi động lại thì mã lượt quẹt vẫn lớn hơn mã cũ,
+    // kiosk đang mở (đang chờ tapId > số cũ) không bị "điếc" cho tới khi mở lại màn.
+    private final AtomicLong tapSeq = new AtomicLong(System.currentTimeMillis());
     private volatile long latestTapId = 0;
     private volatile String latestTapUid = null;
     private volatile long latestTapAt = 0;
