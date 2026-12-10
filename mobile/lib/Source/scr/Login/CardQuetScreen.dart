@@ -330,13 +330,13 @@ class _CardQuetScreenState extends State<CardQuetScreen> {
       appBar: AppBar(
         backgroundColor: const Color(0xFF1E293B),
         foregroundColor: Colors.white,
-        title: const Text('TRẠM HIỂN THỊ & XÁC NHẬN THẺ'),
+        title: const Text('Trạm quẹt thẻ'),
         actions: [
           if (_scanned != null)
             TextButton.icon(
               onPressed: _resetSession,
               icon: const Icon(Icons.eject, color: Colors.orangeAccent),
-              label: const Text('Hoàn tất / Rút thẻ', style: TextStyle(color: Colors.orangeAccent)),
+              label: const Text('Rút thẻ', style: TextStyle(color: Colors.orangeAccent, fontWeight: FontWeight.w600)),
             ),
         ],
       ),
@@ -531,7 +531,7 @@ class _CardQuetScreenState extends State<CardQuetScreen> {
                     child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2.5),
                   )
                       : const Text(
-                    'XÁC NHẬN PIN & HIỂN THỊ THÔNG TIN',
+                    'XÁC NHẬN PIN',
                     style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold),
                   ),
                 ),
@@ -602,8 +602,17 @@ class _CardQuetScreenState extends State<CardQuetScreen> {
                         ),
                         const SizedBox(height: 2),
                         Text(
-                          'Phòng ${info.roomNumber ?? '---'} • UID: ${info.cardUid}',
-                          style: const TextStyle(color: Colors.white70, fontSize: 12),
+                          'Phòng ${info.roomNumber ?? '---'}',
+                          style: const TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.w600),
+                        ),
+                        const SizedBox(height: 2),
+                        FittedBox(
+                          fit: BoxFit.scaleDown,
+                          alignment: Alignment.centerLeft,
+                          child: Text(
+                            'UID ${info.cardUid}',
+                            style: const TextStyle(color: Colors.white60, fontSize: 12, fontFamily: 'monospace'),
+                          ),
                         ),
                         Text(
                           'Hạn thẻ: ${_ngayVN(info.expiryDate)}',
@@ -657,16 +666,16 @@ class _CardQuetScreenState extends State<CardQuetScreen> {
           ),
         ),
         const SizedBox(height: 18),
-        const Text('KIỂM SOÁT RA VÀO & TỦ ĐỒ (RSA)',
-            style: TextStyle(color: Colors.white70, fontSize: 12, fontWeight: FontWeight.bold)),
+        const Text('RA VÀO & TIỆN ÍCH  ·  xác thực RSA',
+            style: TextStyle(color: Colors.white54, fontSize: 12, fontWeight: FontWeight.w600, letterSpacing: 0.5)),
         const SizedBox(height: 8),
         Row(
           children: [
             Expanded(
               child: _actionButton(
                 icon: Icons.login,
-                label: 'Vào Cổng',
-                color: Colors.teal,
+                label: 'Vào cổng',
+                color: _kGate,
                 onTap: () => _onDoorAction('DOOR_IN', 'Vào cổng'),
               ),
             ),
@@ -674,8 +683,8 @@ class _CardQuetScreenState extends State<CardQuetScreen> {
             Expanded(
               child: _actionButton(
                 icon: Icons.logout,
-                label: 'Ra Cổng',
-                color: Colors.blueGrey,
+                label: 'Ra cổng',
+                color: _kGate,
                 onTap: () => _onDoorAction('DOOR_OUT', 'Ra cổng'),
               ),
             ),
@@ -684,8 +693,8 @@ class _CardQuetScreenState extends State<CardQuetScreen> {
         const SizedBox(height: 10),
         _actionButton(
           icon: Icons.inventory_2_outlined,
-          label: 'Mở Tủ Nhận Bưu Kiện',
-          color: Colors.indigo,
+          label: 'Mở tủ nhận bưu kiện',
+          color: _kUtility,
           onTap: () => _onDoorAction('LOCKER_OPEN', 'Mở tủ bưu kiện'),
         ),
         const SizedBox(height: 10),
@@ -694,8 +703,8 @@ class _CardQuetScreenState extends State<CardQuetScreen> {
             Expanded(
               child: _actionButton(
                 icon: Icons.handyman_outlined,
-                label: 'Mượn Vật Dụng',
-                color: Colors.deepPurple,
+                label: 'Mượn đồ',
+                color: _kUtility,
                 onTap: () => _onDoorAction('ITEM_BORROW', 'Mượn vật dụng', askNote: true),
               ),
             ),
@@ -703,44 +712,59 @@ class _CardQuetScreenState extends State<CardQuetScreen> {
             Expanded(
               child: _actionButton(
                 icon: Icons.assignment_return_outlined,
-                label: 'Trả Vật Dụng',
-                color: Colors.purple,
+                label: 'Trả đồ',
+                color: _kUtility,
                 onTap: () => _onDoorAction('ITEM_RETURN', 'Trả vật dụng', askNote: true),
               ),
             ),
           ],
         ),
         const SizedBox(height: 18),
-        const Text('THANH TOÁN DỊCH VỤ (OTP + PIN + RSA)',
-            style: TextStyle(color: Colors.white70, fontSize: 12, fontWeight: FontWeight.bold)),
+        const Text('THANH TOÁN  ·  OTP + PIN + RSA',
+            style: TextStyle(color: Colors.white54, fontSize: 12, fontWeight: FontWeight.w600, letterSpacing: 0.5)),
         const SizedBox(height: 8),
         _actionButton(
           icon: Icons.payments_outlined,
-          label: 'Thanh Toán Dịch Vụ Khu Trọ',
+          label: 'Thanh toán dịch vụ khu trọ',
           color: Colors.orange.shade700,
+          primary: true,
           onTap: _onOpenPaymentDialog,
         ),
       ],
     );
   }
 
+  // Trước: 6 nút 6 màu đặc (teal, xám, chàm, tím, tím hồng, cam) → rối mắt.
+  // Nay: nút thường = nền tối, chỉ icon mang màu nhóm (cổng: xanh lá, tủ/đồ: xanh dương);
+  // chỉ nút thanh toán là nút đặc nổi bật.
+  static const _kGate = Color(0xFF34D399);
+  static const _kUtility = Color(0xFF60A5FA);
+
   Widget _actionButton({
     required IconData icon,
     required String label,
     required Color color,
     required VoidCallback onTap,
+    bool primary = false,
   }) {
     return SizedBox(
-      height: 48,
+      height: 52,
       child: ElevatedButton.icon(
         style: ElevatedButton.styleFrom(
-          backgroundColor: color,
+          elevation: 0,
+          backgroundColor: primary ? color : const Color(0xFF1E293B),
           foregroundColor: Colors.white,
+          disabledBackgroundColor: const Color(0xFF1E293B),
+          side: primary ? null : const BorderSide(color: Colors.white12),
+          padding: const EdgeInsets.symmetric(horizontal: 12),
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
         ),
         onPressed: _loading ? null : onTap,
-        icon: Icon(icon, size: 20),
-        label: Text(label, style: const TextStyle(fontWeight: FontWeight.bold)),
+        icon: Icon(icon, size: 22, color: primary ? Colors.white : color),
+        label: Text(label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(fontWeight: primary ? FontWeight.bold : FontWeight.w600, fontSize: 15)),
       ),
     );
   }
