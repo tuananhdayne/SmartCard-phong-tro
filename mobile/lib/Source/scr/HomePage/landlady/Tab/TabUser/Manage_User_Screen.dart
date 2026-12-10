@@ -567,18 +567,43 @@ class _ManageUserScreenState extends State<ManageUserScreen> {
           const Text("Chi tiết chi phí:", style: TextStyle(fontWeight: FontWeight.w600, color: Colors.black87)),
           const SizedBox(height: 6),
 
-          ...summary.services.map((svc) {
-            return Padding(
-              padding: const EdgeInsets.symmetric(vertical: 3.0),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Text("• ${svc.serviceName} (${svc.unit}):", style: TextStyle(color: Colors.grey.shade700, fontSize: 13)),
-                  Text(formatCurrency.format(svc.appliedPrice), style: const TextStyle(fontWeight: FontWeight.w500, fontSize: 13)),
-                ],
-              ),
-            );
-          }),
+          // Trước: Điện/Nước hiện ĐƠN GIÁ (3.500 đ) như thể thành tiền, thiếu tiền phòng => cộng các dòng
+          // không ra TỔNG CỘNG. Nay: dịch vụ đo đếm = số dùng × đơn giá = thành tiền; phần còn lại của hóa
+          // đơn (tiền phòng…) hiện thành 1 dòng để các dòng cộng đúng bằng tổng.
+          ...() {
+            final rows = <Widget>[];
+            double listed = 0;
+            Widget line(String label, double amount) => Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 3.0),
+                  child: Row(
+                    children: [
+                      Expanded(child: Text(label, style: TextStyle(color: Colors.grey.shade700, fontSize: 13))),
+                      const SizedBox(width: 8),
+                      Text(formatCurrency.format(amount), style: const TextStyle(fontWeight: FontWeight.w500, fontSize: 13)),
+                    ],
+                  ),
+                );
+            for (final svc in summary.services) {
+              final n = svc.serviceName.toLowerCase();
+              final isElec = n.contains('điện') && summary.electricUsage != null && summary.electricTotal != null;
+              final isWater = n.contains('nước') && summary.waterUsage != null && summary.waterTotal != null;
+              if (isElec || isWater) {
+                final usage = isElec ? summary.electricUsage! : summary.waterUsage!;
+                final total = isElec ? summary.electricTotal! : summary.waterTotal!;
+                listed += total;
+                rows.add(line("• ${svc.serviceName}: $usage ${svc.unit} × ${formatCurrency.format(svc.appliedPrice)}", total));
+              } else if (n.contains('điện') || n.contains('nước')) {
+                // Chưa chốt số kỳ này: chỉ biết đơn giá
+                rows.add(line("• ${svc.serviceName}: ${formatCurrency.format(svc.appliedPrice)} / ${svc.unit} (chưa chốt số)", 0));
+              } else {
+                listed += svc.appliedPrice;
+                rows.add(line("• ${svc.serviceName} (${svc.unit})", svc.appliedPrice));
+              }
+            }
+            final rest = summary.totalAmount - listed;
+            if (summary.totalAmount > 0 && rest > 0.5) rows.insert(0, line("• Tiền phòng & phí khác", rest));
+            return rows;
+          }(),
 
           const Divider(),
           Row(
