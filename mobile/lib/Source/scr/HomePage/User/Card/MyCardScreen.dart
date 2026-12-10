@@ -382,7 +382,7 @@ class _CardSettingsState extends State<_CardSettings> {
       key: ValueKey('offline-$key'),
       secondary: Icon(icon, color: value ? Colors.teal : Colors.grey),
       title: Text(title),
-      subtitle: Text(subtitleOverride ?? (value ? 'Cho phép khi mất server: $desc' : 'Tắt: mất server thì không dùng được')),
+      subtitle: Text(subtitleOverride ?? (value ? desc : 'Tắt')),
       value: value,
       onChanged: widget.enabled && s != null && !_saving
           ? (v) => _save(key, v, '${v ? 'Đã cho phép' : 'Đã tắt'} "$title" khi mất server',
@@ -401,8 +401,8 @@ class _CardSettingsState extends State<_CardSettings> {
         secondary: const Icon(Icons.sms, color: Colors.deepOrange),
         title: const Text('Yêu cầu mã OTP khi thanh toán'),
         subtitle: Text(s.paymentOtpRequired
-            ? 'Đang bật: thanh toán cần OTP + nhập lại PIN (mất server thì KHÔNG thanh toán được)'
-            : 'Đang tắt: thanh toán chỉ cần nhập lại PIN'),
+            ? 'Thanh toán cần mã gửi về điện thoại và PIN. Khi máy quẹt mất mạng sẽ không thanh toán được.'
+            : 'Thanh toán chỉ cần PIN.'),
         value: s.paymentOtpRequired,
         onChanged: widget.enabled && !_saving
             ? (v) => _save('paymentOtpRequired', v, v ? 'Đã BẬT OTP khi thanh toán' : 'Đã TẮT OTP khi thanh toán – chỉ cần PIN',
@@ -413,13 +413,12 @@ class _CardSettingsState extends State<_CardSettings> {
       const Divider(height: 1),
       Padding(
         padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
-        child: Text('DÙNG THẺ KHI SERVER MẤT KẾT NỐI', style: Theme.of(context).textTheme.labelLarge),
+        child: Text('Khi máy quẹt mất kết nối', style: Theme.of(context).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w600)),
       ),
       Padding(
         padding: const EdgeInsets.symmetric(horizontal: 16),
         child: Text(
-          'Bạn tự quyết thẻ được làm gì khi máy quẹt không kết nối được server. Thẻ luôn cần PIN; '
-          'thẻ bị khóa thì không dùng được gì. Cài đặt được ghi vào chip khi bạn cắm thẻ vào cây lúc có mạng.',
+          'Chọn việc thẻ vẫn làm được lúc mất mạng (luôn cần PIN). Cài đặt lưu vào chip ở lần cắm thẻ tiếp theo.',
           style: const TextStyle(fontSize: 12, color: Colors.grey),
         ),
       ),

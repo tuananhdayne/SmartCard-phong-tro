@@ -60,7 +60,7 @@ class _MaChungBannerState extends State<MaChungBanner> {
   Widget build(BuildContext context) {
     final daCo = _st?['set'] == true;
     final ma = _st?['code']?.toString();
-    final mau = _st == null ? Colors.grey : (daCo ? Colors.indigo : Colors.red);
+    final mau = _st == null ? Colors.grey : (daCo ? Colors.indigo : Colors.deepOrange); // chưa đặt = cảnh báo, không phải lỗi
     return Container(
       margin: const EdgeInsets.fromLTRB(12, 10, 12, 4),
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
@@ -80,9 +80,12 @@ class _MaChungBannerState extends State<MaChungBanner> {
                   : Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
                       // Wrap (không phải Row): màn hẹp + nút "Đặt mã" bên phải => "CHƯA ĐẶT" tràn 21px
                       Wrap(crossAxisAlignment: WrapCrossAlignment.center, children: [
-                        const Text('Mã chung nhà trọ: ', style: TextStyle(fontWeight: FontWeight.w600)),
                         if (!daCo)
-                          const Text('CHƯA ĐẶT', style: TextStyle(color: Colors.red, fontWeight: FontWeight.bold))
+                          Text('Chưa đặt mã chung', style: TextStyle(color: Colors.deepOrange.shade700, fontWeight: FontWeight.bold))
+                        else
+                          const Text('Mã chung: ', style: TextStyle(fontWeight: FontWeight.w600)),
+                        if (!daCo)
+                          const SizedBox.shrink()
                         else if (ma == null)
                           const Text('(đặt từ bản cũ – đổi lại 1 lần để xem được)', style: TextStyle(color: Colors.grey))
                         else
@@ -98,9 +101,9 @@ class _MaChungBannerState extends State<MaChungBanner> {
                       ]),
                       Text(
                         daCo
-                            ? 'Chỉ dùng khi cây quẹt MẤT server: người thuê nhập mã này để mở cổng, tủ, mượn / trả đồ'
+                            ? 'Người thuê nhập mã này khi máy quẹt mất kết nối server'
                                 '${_gio(_st!['updatedAt']) == null ? '' : ' • đổi lúc ${_gio(_st!['updatedAt'])}'}'
-                            : 'Khi mất server, cây quẹt sẽ KHÔNG mở được cổng, tủ, mượn / trả đồ cho đến khi bạn đặt mã',
+                            : 'Chưa có mã thì khi mất server, máy quẹt không mở được cổng và tủ',
                         style: TextStyle(fontSize: 12, color: Colors.grey.shade700),
                       ),
                     ]),

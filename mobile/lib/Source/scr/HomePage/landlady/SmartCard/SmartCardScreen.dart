@@ -108,30 +108,62 @@ class _SmartCardScreenState extends State<SmartCardScreen> {
   }
 
   /// Thanh lọc trạng thái + nút đầu đọc (dùng khi nhúng trong tab, thay cho AppBar).
+  // Trước: chip lọc + 4 icon không chữ chung một hàng → chip bị cắt ("Hoạt…"), icon khó đoán.
+  // Nay: hàng lối tắt có nhãn, hàng dưới là bộ lọc trạng thái.
   Widget _toolbar() => Padding(
-        padding: const EdgeInsets.fromLTRB(12, 8, 4, 0),
-        child: Row(children: [
-          Expanded(
-            child: SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: Row(children: [
-                for (final e in _filters.entries)
-                  Padding(
-                    padding: const EdgeInsets.only(right: 6),
-                    child: ChoiceChip(
-                      label: Text(e.value),
-                      selected: _status == e.key,
-                      onSelected: (_) => _setFilter(e.key),
-                    ),
+        padding: const EdgeInsets.fromLTRB(12, 10, 12, 0),
+        child: Column(children: [
+          Row(children: [
+            _shortcut(Icons.markunread_mailbox_outlined, 'Tủ bưu kiện', _openLockers),
+            _shortcut(Icons.inventory_2_outlined, 'Đồ cho mượn', _openItems),
+            _shortcut(Icons.pin_outlined, 'Mã chung', () => DoorCodeDialog.show(context)),
+            _shortcut(Icons.nfc, 'Đầu đọc', _showReader),
+          ]),
+          const SizedBox(height: 8),
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(children: [
+              for (final e in _filters.entries)
+                Padding(
+                  padding: const EdgeInsets.only(right: 6),
+                  child: ChoiceChip(
+                    label: Text(e.value),
+                    selected: _status == e.key,
+                    onSelected: (_) => _setFilter(e.key),
+                    visualDensity: VisualDensity.compact,
                   ),
-              ]),
+                ),
+            ]),
+          ),
+        ]),
+      );
+
+  Widget _shortcut(IconData icon, String label, VoidCallback onTap) => Expanded(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 3),
+          child: Material(
+            color: Colors.white,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(12),
+              side: BorderSide(color: Colors.grey.shade200),
+            ),
+            clipBehavior: Clip.antiAlias,
+            child: InkWell(
+              onTap: onTap,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 10),
+                child: Column(mainAxisSize: MainAxisSize.min, children: [
+                  Icon(icon, color: Colors.blueAccent, size: 24),
+                  const SizedBox(height: 4),
+                  Text(label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w500)),
+                ]),
+              ),
             ),
           ),
-          IconButton(tooltip: 'Tủ bưu kiện', icon: const Icon(Icons.markunread_mailbox), onPressed: _openLockers),
-          IconButton(tooltip: 'Đồ cho mượn', icon: const Icon(Icons.inventory_2), onPressed: _openItems),
-          IconButton(tooltip: 'Mã chung nhà trọ', icon: const Icon(Icons.pin), onPressed: () => DoorCodeDialog.show(context)),
-          IconButton(tooltip: 'Đầu đọc thẻ', icon: const Icon(Icons.nfc), onPressed: _showReader),
-        ]),
+        ),
       );
 
   @override
@@ -220,13 +252,11 @@ class _CardTile extends StatelessWidget {
         ),
         title: Text(card.holderName ?? '—', maxLines: 1, overflow: TextOverflow.ellipsis,
             style: const TextStyle(fontWeight: FontWeight.bold)),
-        subtitle: Text(
-          'UID: ${card.cardUid}\n'
-          '🔒 Đọc chip + PIN để xem thông tin',
-          maxLines: 2,
-          overflow: TextOverflow.ellipsis,
+        subtitle: FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: Alignment.centerLeft,
+          child: Text('UID ${card.cardUid}', style: const TextStyle(fontSize: 13, letterSpacing: 0.3)),
         ),
-        isThreeLine: true,
         trailing: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           crossAxisAlignment: CrossAxisAlignment.end,

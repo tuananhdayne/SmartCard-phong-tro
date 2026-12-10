@@ -491,12 +491,12 @@ class _ServiceRoomScreenState extends State<ServiceRoomScreen> {
                                 child: Row(
                                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                                   children: [
-                                    const Text("Chi tiết các khoản phí:", style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+                                    const Text("Các khoản phí", style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
                                     ElevatedButton.icon(
                                       style: ElevatedButton.styleFrom(backgroundColor: Colors.orangeAccent, padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6)),
                                       onPressed: () => _showRecordUtilityDialog(context, roomId, summary, roomPrice, reloadData),
                                       icon: const Icon(Icons.bolt, size: 18, color: Colors.white),
-                                      label: const Text("Chốt Số & Ra Bill", style: TextStyle(fontSize: 12, color: Colors.white, fontWeight: FontWeight.bold)),
+                                      label: const Text("Chốt số & lập hóa đơn", style: TextStyle(fontSize: 12, color: Colors.white, fontWeight: FontWeight.bold)),
                                     ),
                                   ],
                                 ),
@@ -515,8 +515,8 @@ class _ServiceRoomScreenState extends State<ServiceRoomScreen> {
                                       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10), side: BorderSide(color: Colors.blue.shade200)),
                                       child: ListTile(
                                         leading: const Icon(Icons.home, color: Colors.blueAccent),
-                                        title: const Text("Tiền thuê phòng", style: TextStyle(fontWeight: FontWeight.bold)),
-                                        subtitle: const Text("Phí cố định hàng tháng", style: TextStyle(color: Colors.grey, fontSize: 13)),
+                                        title: const Text("Tiền phòng", style: TextStyle(fontWeight: FontWeight.bold)),
+                                        subtitle: const Text("Cố định hằng tháng", style: TextStyle(color: Colors.grey, fontSize: 13)),
                                         trailing: Text(
                                           formatCurrency.format(roomPrice),
                                           style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15, color: Colors.blueAccent),
@@ -534,11 +534,11 @@ class _ServiceRoomScreenState extends State<ServiceRoomScreen> {
                                       String trailingText = "";
 
                                       if (service.serviceName.toLowerCase() == 'điện' && summary.electricUsage != null) {
-                                        subtitleText += "\nSử dụng: ${summary.electricUsage} ${service.unit}";
+                                        subtitleText += "\nDùng ${summary.electricUsage} ${service.unit}";
                                         trailingText = formatCurrency.format(summary.electricTotal ?? 0);
                                       }
                                       else if (service.serviceName.toLowerCase() == 'nước' && summary.waterUsage != null) {
-                                        subtitleText += "\nSử dụng: ${summary.waterUsage} ${service.unit}";
+                                        subtitleText += "\nDùng ${summary.waterUsage} ${service.unit}";
                                         trailingText = formatCurrency.format(summary.waterTotal ?? 0);
                                       }
 
@@ -548,32 +548,37 @@ class _ServiceRoomScreenState extends State<ServiceRoomScreen> {
                                         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10), side: BorderSide(color: Colors.grey.shade300)),
                                         child: ListTile(
                                           leading: Icon(
-                                            service.serviceName.toLowerCase().contains('điện') || service.serviceName.toLowerCase().contains('nước')
-                                                ? Icons.electric_meter
-                                                : Icons.room_service,
+                                            service.serviceName.toLowerCase().contains('điện')
+                                                ? Icons.bolt
+                                                : service.serviceName.toLowerCase().contains('nước')
+                                                    ? Icons.water_drop_outlined
+                                                    : Icons.receipt_long_outlined,
                                             color: Colors.blueAccent,
                                           ),
                                           title: Text(service.serviceName, style: const TextStyle(fontWeight: FontWeight.bold)),
-                                          subtitle: Text(
-                                              subtitleText,
-                                              style: TextStyle(color: Colors.grey.shade700, fontSize: 13, height: 1.4)
-                                          ),
-                                          trailing: Row(
-                                            mainAxisSize: MainAxisSize.min,
-                                            children: [
+                                          // Trước: số tiền + nút sửa + nút xóa chiếm hết bên phải → mô tả bị bẻ mỗi chữ một dòng.
+                                          // Nay: số tiền nằm trong mô tả, sửa / xóa gom vào menu ⋮.
+                                          subtitle: Text.rich(
+                                            TextSpan(children: [
+                                              TextSpan(text: subtitleText),
                                               if (trailingText.isNotEmpty)
-                                                Padding(
-                                                  padding: const EdgeInsets.only(right: 8.0),
-                                                  child: Text(trailingText, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15, color: Colors.orange)),
+                                                TextSpan(
+                                                  text: "  →  $trailingText",
+                                                  style: const TextStyle(fontWeight: FontWeight.bold, color: Colors.black87),
                                                 ),
-                                              IconButton(
-                                                icon: const Icon(Icons.edit, color: Colors.blueAccent, size: 20),
-                                                onPressed: () => _showEditPriceDialog(context, service, reloadData),
-                                              ),
-                                              IconButton(
-                                                icon: const Icon(Icons.delete, color: Colors.redAccent, size: 20),
-                                                onPressed: () => _confirmDeleteService(context, service.roomServiceId, reloadData),
-                                              ),
+                                            ]),
+                                            style: TextStyle(color: Colors.grey.shade700, fontSize: 13, height: 1.4),
+                                          ),
+                                          trailing: PopupMenuButton<String>(
+                                            tooltip: 'Tùy chọn',
+                                            icon: Icon(Icons.more_vert, color: Colors.grey.shade600),
+                                            onSelected: (v) {
+                                              if (v == 'edit') _showEditPriceDialog(context, service, reloadData);
+                                              if (v == 'delete') _confirmDeleteService(context, service.roomServiceId, reloadData);
+                                            },
+                                            itemBuilder: (_) => const [
+                                              PopupMenuItem(value: 'edit', child: ListTile(leading: Icon(Icons.edit_outlined), title: Text('Sửa đơn giá'), contentPadding: EdgeInsets.zero)),
+                                              PopupMenuItem(value: 'delete', child: ListTile(leading: Icon(Icons.delete_outline, color: Colors.red), title: Text('Gỡ khỏi phòng', style: TextStyle(color: Colors.red)), contentPadding: EdgeInsets.zero)),
                                             ],
                                           ),
                                         ),
@@ -595,7 +600,7 @@ class _ServiceRoomScreenState extends State<ServiceRoomScreen> {
                                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                                   children: [
                                     // Máy hẹp / chữ hệ thống to: nhãn xuống dòng, số tiền thu nhỏ – không tràn (RIGHT OVERFLOWED)
-                                    const Expanded(child: Text("TỔNG CỘNG THÁNG NÀY:", style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15, color: Colors.black87))),
+                                    const Expanded(child: Text("Tổng tháng này", style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16, color: Colors.black87))),
                                     const SizedBox(width: 8),
                                     Flexible(
                                       child: FittedBox(
@@ -672,7 +677,7 @@ class _ServiceRoomScreenState extends State<ServiceRoomScreen> {
         return StatefulBuilder(
           builder: (ctx, setStateDialog) {
             return AlertDialog(
-              title: const Text("Lập Hóa Đơn & Chốt Số", style: TextStyle(color: Colors.blueAccent, fontWeight: FontWeight.bold)),
+              title: const Text("Chốt số & lập hóa đơn", style: TextStyle(color: Colors.blueAccent, fontWeight: FontWeight.bold, fontSize: 20)),
               contentPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
               content: SizedBox(
                 width: double.maxFinite,
@@ -692,7 +697,7 @@ class _ServiceRoomScreenState extends State<ServiceRoomScreen> {
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                const Text("📅 Ngày chốt số:", style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
+                                _mucTieuDe(Icons.event, "Ngày chốt số", nho: true),
                                 InkWell(
                                   onTap: () async {
                                     final picked = await showDatePicker(context: context, initialDate: readingDate, firstDate: DateTime(2020), lastDate: DateTime(2030));
@@ -712,7 +717,7 @@ class _ServiceRoomScreenState extends State<ServiceRoomScreen> {
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                const Text("⏳ Hạn nộp tiền:", style: TextStyle(fontWeight: FontWeight.bold, color: Colors.red, fontSize: 13)),
+                                _mucTieuDe(Icons.hourglass_bottom, "Hạn nộp tiền", nho: true),
                                 InkWell(
                                   onTap: () async {
                                     final picked = await showDatePicker(context: context, initialDate: dueDate, firstDate: DateTime(2020), lastDate: DateTime(2030));
@@ -731,7 +736,7 @@ class _ServiceRoomScreenState extends State<ServiceRoomScreen> {
                       ),
                       const Divider(height: 30, thickness: 1),
 
-                      const Text("🏠 Tiền thuê phòng (Cố định):", style: TextStyle(fontWeight: FontWeight.bold, color: Colors.blueAccent)),
+                      _mucTieuDe(Icons.home_outlined, "Tiền phòng (cố định)"),
                       TextField(
                         controller: roomPriceController,
                         keyboardType: TextInputType.number,
@@ -739,7 +744,7 @@ class _ServiceRoomScreenState extends State<ServiceRoomScreen> {
                       ),
                       const SizedBox(height: 16),
 
-                      const Text("⚡ Điện (kWh):", style: TextStyle(fontWeight: FontWeight.bold, color: Colors.orange)),
+                      _mucTieuDe(Icons.bolt, "Điện (kWh)"),
                       Row(
                         children: [
                           Expanded(child: TextField(controller: oldElecController, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: "Số cũ"))),
@@ -754,7 +759,7 @@ class _ServiceRoomScreenState extends State<ServiceRoomScreen> {
                       ),
                       const SizedBox(height: 16),
 
-                      const Text("💧 Nước (Khối):", style: TextStyle(fontWeight: FontWeight.bold, color: Colors.blue)),
+                      _mucTieuDe(Icons.water_drop_outlined, "Nước (khối)"),
                       Row(
                         children: [
                           Expanded(child: TextField(controller: oldWaterController, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: "Số cũ"))),
@@ -778,7 +783,7 @@ class _ServiceRoomScreenState extends State<ServiceRoomScreen> {
                       ),
 
                       const SizedBox(height: 10),
-                      const Text("📷 Ảnh minh chứng công tơ:", style: TextStyle(fontWeight: FontWeight.bold)),
+                      _mucTieuDe(Icons.photo_camera_outlined, "Ảnh công tơ"),
                       const SizedBox(height: 6),
                       Row(
                         children: [
@@ -894,7 +899,7 @@ class _ServiceRoomScreenState extends State<ServiceRoomScreen> {
                       _showSnackBar(e.toString().replaceAll("Exception: ", ""), Colors.red);
                     }
                   },
-                  child: const Text("Lưu Hóa Đơn", style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+                  child: const Text("Lưu hóa đơn", style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
                 )
               ],
             );
@@ -1010,10 +1015,10 @@ class _ServiceRoomScreenState extends State<ServiceRoomScreen> {
     showDialog(
         context: context,
         builder: (ctx) => AlertDialog(
-          title: const Text("Hủy Dịch Vụ?", style: TextStyle(color: Colors.red)),
-          content: const Text("Bạn có chắc muốn xóa dịch vụ này khỏi phòng?"),
+          title: const Text("Gỡ dịch vụ khỏi phòng?"),
+          content: const Text("Từ kỳ hóa đơn sau, phòng này không bị tính khoản này nữa."),
           actions: [
-            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text("Hủy")),
+            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text("Giữ lại")),
             ElevatedButton(
               style: ElevatedButton.styleFrom(backgroundColor: Colors.red),
               onPressed: () async {
@@ -1026,7 +1031,7 @@ class _ServiceRoomScreenState extends State<ServiceRoomScreen> {
                   _showSnackBar(e.toString(), Colors.red);
                 }
               },
-              child: const Text("Xóa", style: TextStyle(color: Colors.white)),
+              child: const Text("Gỡ dịch vụ", style: TextStyle(color: Colors.white)),
             )
           ],
         )
@@ -1368,3 +1373,13 @@ class _Row {
 
   const _Row(this.property, this.room);
 }
+
+/// Tiêu đề mục trong dialog chốt số: một kiểu thống nhất (trước: emoji + 4 màu xanh / cam / đỏ khác nhau).
+Widget _mucTieuDe(IconData icon, String text, {bool nho = false}) => Row(mainAxisSize: MainAxisSize.min, children: [
+      Icon(icon, size: nho ? 16 : 18, color: Colors.blueGrey.shade600),
+      const SizedBox(width: 6),
+      Flexible(
+        child: Text(text,
+            style: TextStyle(fontWeight: FontWeight.w600, fontSize: nho ? 13 : 15, color: Colors.blueGrey.shade800)),
+      ),
+    ]);
