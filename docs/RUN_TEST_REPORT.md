@@ -179,12 +179,13 @@ và mở tủ A01.
 | `23a3a16` | Thẻ cư dân phóng to hết bề ngang tablet |
 | `1e866f1` | Hộp thanh toán kiosk đóng rồi mới báo lỗi số tiền; thông báo trải hết bề ngang trên web |
 | `96376a8`, `9e87cc2` | Lời từ chối ở kiosk hiện snackbar thay vì ✗ giữa màn; chữ VIẾT HOA và dấu "•" nối ý còn sót |
-| `507f37d` | Chủ trọ nạp tiền xong chỉ có toast nhỏ → ✓ giữa màn (chưa xem trên máy: tablet tự khóa màn khi chạy pin) |
+| `507f37d` | Chủ trọ nạp tiền xong chỉ có toast nhỏ → ✓ giữa màn (11/12: đã xem trên tablet – nạp 20.000đ thẻ T99, hiện "Đã nạp 20.000đ / Số dư 20.000đ") |
 | `26d9d1b` | D5 – chi tiết hóa đơn cũ đổi theo giá mới |
 | `c4ceee8` | D8 – E2E thẻ 234/234 |
 
-**Chưa thử / để người dùng:** đăng nhập **chủ trọ trên web** (mật khẩu chủ trọ chỉ có trong `.env`, công cụ không được
-phép gõ vào trình duyệt tự động); phần cuối trên tablet (màn tự khóa PIN khi tablet không sạc).
+**Bổ sung 11/12 (chiều, người dùng cho phép đọc mật khẩu chủ trọ từ `.env`):** đăng nhập chủ trọ trên tablet và trên
+web (1280px và 390px) đều được; 5 tab chủ trọ trên web hiển thị đúng, nội dung giới hạn bề ngang, không tràn ở khổ
+điện thoại. Nạp tiền trên tablet: OTP → ✓ giữa màn, số dư đúng đơn vị.
 **Dữ liệu thử để lại** (dữ liệu demo, xóa được): phòng T99 + người thuê `thu.nghiem.t99@example.com` (mật khẩu
-`matkhau123`) + thẻ `DAAC505AFDDF6A4B` (PIN 726057) + hóa đơn kỳ 12-2026 3.255.000đ; tủ A01 giao cho Nguyen Van An;
+`matkhau123`) + thẻ `DAAC505AFDDF6A4B` (PIN 726057) + hóa đơn kỳ 12-2026 3.255.000đ, ví thẻ 20.000đ; tủ A01 giao cho Nguyen Van An;
 thẻ `0119600E6B2139C6` số dư 90.000đ; giá Wifi phòng T99 đặt riêng 100.000đ (bằng giá mặc định).
